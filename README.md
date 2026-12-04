@@ -34,7 +34,7 @@ Best in landscape. Pick **Thinking time → Chess** on the title screen to freez
 
 Faded buttons aren't available right now. Buttons stay live while your carrier runs, and pressing one while a pass is in the air queues the receiver's move.
 
-**Defence:** runs at full speed — hold **Space** to focus (slow-mo that drains a refilling focus bar; one-time calls only work while focused) · Q/W/E rush/drift/hold · A/S compete/fan · Z/X shift numbers · C/V 1 or 2 deep · F shooter · 1–4 chop/smash/choke/jackal tackle. Hover a button to preview the pass or kick on the pitch.
+**Defence:** runs at full speed — tap **Space** to focus (tap again to stop) (slow-mo that drains a refilling focus bar; one-time calls only work while focused) · Q/W/E rush/drift/hold · A/S compete/fan · Z/X shift numbers · C/V 1 or 2 deep · F shooter · 1–4 chop/smash/choke/jackal tackle. Hover a button to preview the pass or kick on the pitch.
 
 ## What's in this build
 

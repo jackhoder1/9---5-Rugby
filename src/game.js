@@ -201,7 +201,7 @@
     if (!M || paused) return;
     if (DEF()) {
       if (M.panel || M.next) return;
-      if (id.startsWith('o_') && !focusing()) { flash('HOLD SPACE TO FOCUS', 'bad'); return; }
+      if (id.startsWith('o_') && !focusing()) { flash('TAP SPACE TO FOCUS', 'bad'); return; }
       if (Sim.defCall(M.w, id)) beep(660, 0.05);
       return;
     }
@@ -368,20 +368,17 @@
     if (bookOpen && /^[1-9]$/.test(k)) { bookSel = +k - 1; renderBook(); return; }
     if (bookOpen && k === 'enter') return runSelected();
     if (DEF()) {
-      if (k === ' ') { e.preventDefault(); if (!e.repeat) focusHeld = true; return; }
+      // tap SPACE to toggle focus (holding a key disables most laptop trackpads)
+      if (k === ' ') { e.preventDefault(); if (!e.repeat) { focusHeld = !focusHeld && focus > 5; beep(focusHeld ? 700 : 400, 0.05); } return; }
       if (DKEYS[k]) { e.preventDefault(); press(DKEYS[k]); }
       return;
     }
     if (KEYS[k]) { e.preventDefault(); press(KEYS[k]); }
   });
 
-  window.addEventListener('keyup', (e) => { if (e.key === ' ') focusHeld = false; });
-  window.addEventListener('blur', () => { focusHeld = false; });
-  // touch / mouse: hold the FOCUS box
+  // touch / mouse: tap the FOCUS box to toggle
   const fb = $('focusBox');
-  fb.addEventListener('pointerdown', (e) => { e.preventDefault(); focusHeld = true; fb.setPointerCapture(e.pointerId); });
-  fb.addEventListener('pointerup', () => { focusHeld = false; });
-  fb.addEventListener('pointercancel', () => { focusHeld = false; });
+  fb.addEventListener('pointerdown', (e) => { e.preventDefault(); focusHeld = !focusHeld && focus > 5; });
 
   // ---------- fit the pitch to the window (no scrolling, whatever the browser) ----------
   let lastFit = '';
