@@ -1,5 +1,5 @@
 /*
- * 9-5 Rugby — live pitch simulation (no DOM).
+ * Boxkick Rugby — live pitch simulation (no DOM).
  *
  * 30 players with real positions and speeds. The ball is carried, passed, kicked
  * or loose. The game slows to a crawl whenever YOU have a decision; the world
@@ -210,6 +210,7 @@
       const dx = p.tx - p.x, dy = p.ty - p.y, d = hyp(dx, dy);
       let maxV = p.spd * (p.team === 'A' && p.fwd ? 1 - w.fatigue * 0.2 : 1);
       // a tired defence is a slow defence; INTENSITY (hold Space on defence) buys speed with gas
+      if (p.chipSlow && w.t < p.chipSlow) maxV *= 0.88; // chipper has to get round the man he kicked over
       if (p.team === 'D') { maxV *= 0.88 + 0.12 * defGas(w) / 100; if (w.intense && w.userDefending) maxV *= 1.14; }
       const want = d > 0.05 ? (p.through ? maxV : Math.min(maxV, d * 2.5)) : 0;
       const dvx = (d > 0.05 ? (dx / d) * want : 0) - p.vx, dvy = (d > 0.05 ? (dy / d) * want : 0) - p.vy;
@@ -397,7 +398,8 @@
     let kickChasers = [];
     if (kickInAir || loose) {
       const L = kickInAir ? w.ball.air.to : { x: w.ball.x, y: w.ball.y };
-      kickChasers = w.D.filter((p) => free(p)).sort((a, b) => hyp(a.x - L.x, a.y - L.y) - hyp(b.x - L.x, b.y - L.y)).slice(0, 2);
+      const short = kickInAir ? w.ball.air.kind === 'chip' : w.ball.lastKick && (w.ball.lastKick.kind === 'chip' || w.ball.lastKick.kind === 'grubber');
+      kickChasers = w.D.filter((p) => free(p)).sort((a, b) => hyp(a.x - L.x, a.y - L.y) - hyp(b.x - L.x, b.y - L.y)).slice(0, short ? 3 : 2);
     }
     let bfIdx = 0;
     for (const p of w.D) {
@@ -792,7 +794,7 @@
         break;
       }
       case 'grubber': grubber(w, h); break;
-      case 'chip': kick(w, h, 'chip', chipSpot(w, h), 1.0, 5, h); break;
+      case 'chip': { const cs = chipSpot(w, h); cs.x += (w.rng() - 0.4) * 4; cs.y = clamp(cs.y + (w.rng() - 0.5) * 3.5, 3, 67); kick(w, h, 'chip', cs, 1.0, 5, h); break; }
       case 'kick': {
         const to = aim ? aimSpot(w, h, aim) : longSpot(w, h);
         const dist = hyp(to.x - h.x, to.y - h.y);
@@ -861,9 +863,9 @@
     w.carrier = null;
     // chasers
     w.A.forEach((p) => { if (p.role === 'chase') p.role = ''; });
-    const chasers = w.A.filter((p) => free(p) && p !== h && !p.kOff).sort((a, b) => hyp(a.x - to.x, a.y - to.y) - hyp(b.x - to.x, b.y - to.y)).slice(0, kind === 'box' ? 3 : 2);
+    const chasers = w.A.filter((p) => free(p) && p !== h && !p.kOff).sort((a, b) => hyp(a.x - to.x, a.y - to.y) - hyp(b.x - to.x, b.y - to.y)).slice(0, kind === 'box' ? 3 : kind === 'chip' ? 1 : 2);
     if (target && !chasers.includes(target) && !target.kOff) chasers.push(target);
-    if (kind === 'chip') { h.vx = Math.max(h.vx, 5); }
+    if (kind === 'chip') { h.vx = Math.max(h.vx, 4); h.chipSlow = w.t + 1.2; }
     chasers.forEach((p) => (p.role = 'chase'));
     pickOnsider(w, h, chasers);
     w.chaseTo = { x: Math.min(to.x, 104), y: clamp(to.y, 1, 69) };
@@ -885,6 +887,7 @@
     w.ball.x = h.x + 0.8; w.ball.y = h.y; w.ball.h = 0;
     w.ball.vx = 12 + w.rng() * 3; w.ball.vy = (w.rng() - 0.5) * 3;
     w.ball.lastKick = { by: 'A', x: h.x, bounced: true, kind: 'grubber' };
+    w.ball.hopAt = w.t + 0.3; w.ball.hopSaid = false;
     w.ball.looseT = w.t; w.ball.ignore = h.id; w.ball.ignoreUntil = w.t + 0.6;
     w.carrier = null;
     w.A.forEach((p) => { if (p.role === 'chase') p.role = ''; });
@@ -957,6 +960,8 @@
       const v = hyp(b.vx, b.vy);
       if (v > 0) { const nv = Math.max(0, v - 5 * dt); b.vx *= nv / v; b.vy *= nv / v; }
       if (r() < dt * 3) b.vy += (r() - 0.5) * 2; // bobble
+      // a kicked ball takes real hops until it settles: some sit up, some skid on, some go anywhere
+      if (b.lastKick && b.hopAt && w.t >= b.hopAt && v > 2) bounce(w, b, false);
       b.x += b.vx * dt; b.y += b.vy * dt; b.h = Math.abs(Math.sin(w.t * 9)) * Math.min(0.6, v * 0.05);
       // out of play
       if (b.y <= 0 || b.y >= 70) {
@@ -980,6 +985,7 @@
       }
       if (!best && w.t - (b.looseT || 0) > 4) best = w.players.filter(free).sort((a, c) => hyp(a.x - b.x, a.y - b.y) - hyp(c.x - b.x, c.y - b.y))[0];
       if (best) {
+        b.hopAt = 0;
         if (best.team === 'A') {
           if (b.x >= 100) { say(w, 'Grounded in-goal!', 'good'); return stopPlay(w, { type: 'try', y: clamp(b.y, 1, 69) }); }
           b.state = 'held'; b.holder = best.id; w.chaseTo = null;
@@ -996,6 +1002,22 @@
     }
   }
 
+  // An oval ball's bounce. ~35% sits up for the chaser, ~40% skids on roughly straight, ~25% a bad hop
+  // anywhere from sideways to straight back. That is the risk in every kick along or over the ground.
+  function bounce(w, b, landing) {
+    const r = w.rng, v = Math.max(3, hyp(b.vx, b.vy)), dir = Math.atan2(b.vy, b.vx), roll = r();
+    let ang = dir, sp = v;
+    if (roll < 0.35) { sp = v * (landing ? 0.35 : 0.5); ang = dir + (r() - 0.5) * 0.4; if (landing && !b.hopSaid) { b.hopSaid = true; say(w, 'It sits up!', 'neutral'); } }
+    else if (roll < 0.75) { sp = v * (0.8 + r() * 0.3); ang = dir + (r() - 0.5) * 0.8; }
+    else {
+      const side = r() < 0.5 ? -1 : 1;
+      ang = dir + side * (1 + r() * 1.8); sp = v * (0.8 + r() * 0.5);
+      if (!b.hopSaid) { b.hopSaid = true; say(w, 'Wicked bounce!', 'neutral'); }
+    }
+    b.vx = Math.cos(ang) * sp; b.vy = Math.sin(ang) * sp;
+    b.hopAt = w.t + 0.35 + r() * 0.35;
+    b.ignoreUntil = Math.min(b.ignoreUntil || 0, w.t + 0.2);
+  }
   function kickLanded(w) {
     const b = w.ball, a = b.air, r = w.rng;
     const L = a.to;
@@ -1023,14 +1045,14 @@
     for (const p of w.A) if (free(p) && !p.kOff) { const dd = hyp(p.x - L.x, p.y - L.y); if (dd < od) { od = dd; ours = p; } }
     for (const p of w.D) if (free(p)) { const dd = hyp(p.x - L.x, p.y - L.y); if (dd < td) { td = dd; theirs = p; } }
     let winner = null;
-    if (ours && theirs) winner = r() < (a.kind === 'kpass' ? 0.5 : a.kind === 'chip' ? 0.5 : 0.42) ? ours : theirs;
+    if (ours && theirs) winner = r() < (a.kind === 'kpass' ? 0.5 : a.kind === 'chip' ? 0.42 : 0.42) ? ours : theirs;
     else winner = ours || theirs;
     if (!winner) {
       b.state = 'loose'; b.x = L.x; b.y = L.y; b.h = 0;
-      const ang = r() * Math.PI * 2;
-      b.vx = Math.cos(ang) * 4; b.vy = Math.sin(ang) * 4; b.looseT = w.t; b.ignore = -1;
+      b.vx = 5; b.vy = 0; b.looseT = w.t; b.ignore = -1;
       b.lastKick = { by: 'A', x: a.kickerX, kind: a.kind, bounced: true };
       say(w, 'Nobody takes it clean — it bounces loose!', 'neutral');
+      b.hopSaid = false; bounce(w, b, true);
       return;
     }
     if (winner.team === 'A') {
@@ -1328,6 +1350,7 @@
     const R = w.ruck;
     if (w.mode === 'ruck' && R && !R.available && !R.countered) {
       R.mash = (R.mash || 0) + 1;
+      spendGas(w, 0.5); // every shove at the ruck costs legs
       if (R.mash === 1) R.mash0 = w.t;
       if (R.mash >= MASH_N) counterRuck(w, w.t - R.mash0);
       return true;

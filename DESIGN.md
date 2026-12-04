@@ -1,4 +1,4 @@
-# 9-5 Rugby — Design Notes
+# Boxkick Rugby — Design Notes
 
 A Retro Bowl–style rugby union strategy game that plays more like chess than an
 arcade game. Play runs live on a full pitch with 30 players. Whenever the ball reaches
@@ -33,7 +33,7 @@ You play **both ways**: you call the attack when you have the ball and the defen
 | Pass Right — Pop / Mid / Wide | E / D / C | As above |
 | Pick & Go — Left / Right | 1 / 2 | At a ruck only. A forward picks and goes round the guard |
 | Kick Pass — Left / Right | 3 / 4 | A back has the ball and a winger is 13m+ wide on that side |
-| Grubber | G | A back with 6m+ to the line |
+| Grubber | G | A back with 6m+ to the line. Takes real hops as it rolls (see *Bounce*) |
 | Box Kick | B | The 9 at the base of a ruck or set piece |
 | 50-22 | F | Ball in your own half |
 | Drop Goal (shows %) | R | A back in range (≥15%) |
@@ -42,7 +42,7 @@ You play **both ways**: you call the attack when you have the ball and the defen
 | Burst | Shift / J | Once per carry: +18% pace for 1.6s and a step (tackle −15%, −8% for forwards) |
 | Offload | O | Carry with the ball free: if he's tackled (not dominantly) with support within 4m, 62% (backs) / 50% (forwards) he gets it away; 15% of the failures go to ground |
 | Kick | K | Always on. Press it, then **aim with the cursor** and click (range 52m, 32m for a forward; the dashed circle shows it). K again = auto-kick into the channel furthest from their defenders. Esc / right-click cancels |
-| Chip | H | Short kick over the line; the kicker chases his own kick |
+| Chip | H | Short kick over the line; the kicker chases his own kick. It scatters a few metres, he has to get round the man he kicked over, and three defenders turn to chase it |
 | Set Play | S | At the base of a ruck, scrum or lineout |
 
 **You don't have to wait for slow-mo.** While your carrier is running, every pass/kick/Burst/Offload button stays live at full speed. While a pass is in the air, press a button to **queue** the receiver's move. It fires the instant he catches, with no slowdown, which is how you get the ball through hands fast enough to beat a rush.
@@ -96,7 +96,11 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 
 **Automatic now:** shoot up = hold → while a pass is in the air · charge down = hold → as their 9/10 kicks (20% chance, from a man within 5m) · call mark = decided by your aggression.
 
-**Defence always runs at full speed. The bar is your defence's gas.** Every metre your line runs costs gas (sprinting costs far more than jogging), and so does every tackle (0.6), every ruck (1.2, rising to 2.7 deep into a set: phase after phase wears a defence down) and every counter-ruck (2). Holding → costs extra (0.35/s), shifting with ↑/↓ a little (0.15/s). Gas comes back slowly: 0.45/s while that side is attacking, +4 at each stoppage, and a full tank at half-time. A gassed defence is slower (down to 88% speed) and misses more (up to −10% tackle success). **Both sides tire the same way**, so long multi-phase attacks are a real way to break the AI's defence: watch the THEIR D chip (FRESH / BLOWING / GASSED). Hold **Space** for **intensity**: your team runs 14% faster, and nothing else, but it burns 5 gas a second on top. **You steer the defence as one unit** with the arrow keys: the AI keeps the wall's shape and the arrows change how the whole line plays. ↑ / ↓ replace the old Numbers buttons.
+**Bounce.** A kick that lands with nobody under it, and every grubber as it rolls, takes real oval-ball hops: about 35% sit up for the chaser, 40% skid on roughly straight, and 25% are wicked bounces anywhere from sideways to straight back. That is the risk in kicking. In testing, chipping every single time got the ball back about 30% of the time, and grubbering every time inside their half about 21%. Pick your moment: a rushing line or an empty backfield.
+
+**Their attack** follows the modern 1-3-3-1 pattern. A pod carries close to fix defenders, the 10 pulls it back on the next phase, then they hit the edge. They change direction when they run out of width (or after four phases), and they go wherever the numbers are. Off a set piece they sometimes run a called play (around 40% of real Test tries are first-phase). On top of the pattern they read your defence: offside men still retreating, a rushing line (short balls inside it, or chips and grubbers behind it), a gassed line (move it wide), an empty backfield (kick into it), and support at the tackle (offload). Stronger rivals make the good read more often. Sources: modern Test rugby averages about 3 phases per possession and 82 rucks per team ([The Analyst](https://theanalyst.com/2023/09/how-rugby-has-evolved)); 1-3-3-1 pod roles ([Sportplan](https://www.sportplan.net/drills/Rugby/trends/attacking-shape-1-3-3-1-pods-2025-05.jsp)); try sources and phases ([Rugby World](https://www.rugbyworld.com/countries/england-countries/analysis-mapping-46-tries-england-scored-2016-75258)); attack principles ([Human Kinetics](https://us.humankinetics.com/blogs/excerpt/rugbys-four-principles-of-play-test)).
+
+**Defence always runs at full speed. The bar is your defence's gas.** Every metre your line runs costs gas (sprinting costs far more than jogging), and so does every tackle (0.6), every Space mash at a ruck (0.5), every ruck (1.2, rising to 2.7 deep into a set: phase after phase wears a defence down) and every counter-ruck (2). Holding → costs extra (0.35/s), shifting with ↑/↓ a little (0.15/s). Gas comes back slowly: 0.45/s while that side is attacking, +4 at each stoppage, and a full tank at half-time. A gassed defence is slower (down to 88% speed) and misses more (up to −10% tackle success). **Both sides tire the same way**, so long multi-phase attacks are a real way to break the AI's defence: watch the THEIR D chip (FRESH / BLOWING / GASSED). Hold **Space** for **intensity**: your team runs 14% faster, and nothing else, but it burns 5 gas a second on top. **You steer the defence as one unit** with the arrow keys: the AI keeps the wall's shape and the arrows change how the whole line plays. ↑ / ↓ replace the old Numbers buttons.
 
 | Key (hold) | The line | Effect |
 |---|---|---|

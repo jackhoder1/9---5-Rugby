@@ -1,10 +1,10 @@
-# 9-5 Rugby
+# Boxkick Rugby
 
 A Retro Bowl–style rugby strategy game that plays like chess. Play runs live on a full
 pitch. Every time the ball reaches one of your players, the game slows to a crawl and
 you make the call from a fixed bar of buttons.
 
-> **The 9 calls the breakdown. The 5 calls the lineout.**
+> **Read the defence. Make the call.**
 
 ## Play
 

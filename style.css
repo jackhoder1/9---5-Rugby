@@ -23,7 +23,7 @@ button { font-family: var(--font); cursor: pointer; }
 
 /* Title */
 #title { justify-content: center; gap: 18px; text-align: center; }
-.logo { font-size: clamp(56px, 16vw, 120px); line-height: 1; color: var(--gold); text-shadow: 6px 6px 0 #7a4b00, 10px 10px 0 #000; letter-spacing: -4px; }
+.logo { font-size: clamp(40px, 11vw, 96px); line-height: 1; color: var(--gold); text-shadow: 6px 6px 0 #7a4b00, 10px 10px 0 #000; letter-spacing: -4px; }
 .logo span { color: var(--ink); }
 .logo small { display: block; font-size: 0.3em; letter-spacing: 6px; color: var(--ink); text-shadow: 3px 3px 0 #000; margin-top: 10px; }
 .tag { color: var(--dim); font-size: 11px; line-height: 2; margin: 0; }

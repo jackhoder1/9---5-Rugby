@@ -1,11 +1,12 @@
 /*
- * 9-5 Rugby — match flow: score, clock, restarts, set-piece calls, penalties,
+ * Boxkick Rugby — match flow: score, clock, restarts, set-piece calls, penalties,
  * and the simulated opposition possessions (offense-only build).
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./sim.js'));
-  else root.Match = factory(root.Sim);
-})(typeof self !== 'undefined' ? self : this, function (Sim) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./sim.js'), require('./plays.js'));
+  else root.Match = factory(root.Sim, root.Plays);
+})(typeof self !== 'undefined' ? self : this, function (Sim, Plays) {
+  const PLAYBOOK = (Plays && Plays.PLAYS) || [];
   'use strict';
   const HALF = 2400;
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -17,7 +18,7 @@
     const w = Sim.createWorld({ seed: opts.seed, oppStrength: opts.oppStrength });
     const m = {
       w, r: w.rng,
-      teams: { us: 'NINE-FIVE', them: 'RIVALS' },
+      teams: { us: 'BOXKICK', them: 'RIVALS' },
       score: { us: 0, them: 0 }, half: 1, clock: 0,
       factor: LENGTHS[opts.length || 'standard'] || 5,
       live: opts.liveDefence !== false,
@@ -244,12 +245,27 @@
     };
   }
 
-  // Their attack's decision maker (when you are defending).
+  // Their attack's decision maker (when you are defending). Reads your line like a real 9/10:
+  // overlaps, offside retreaters, a tired or rushing line, an empty backfield.
+  const hyp = Math.hypot;
+  const upright = (p) => p.ground <= 0 && !p.bound;
+  // attackers minus defenders on that side (their whole team counts: men covering from deep still make tackles)
   function edgeOf(w, h, side) {
     let a = 0, d = 0;
-    for (const p of w.A) if (p !== h && p.ground <= 0 && !p.bound) { const l = (p.y - h.y) * side; if (l > 2 && l < 25 && p.x <= h.x + 1) a++; }
-    for (const p of w.D) if (p.ground <= 0 && !p.bound) { const l = (p.y - h.y) * side; if (l > 2 && l < 25) d++; }
+    for (const p of w.A) if (p !== h && upright(p)) { const l = (p.y - h.y) * side; if (l > 2 && l < 25 && p.x <= h.x + 1) a++; }
+    for (const p of w.D) if (upright(p)) { const l = (p.y - h.y) * side; if (l > 2 && l < 25) d++; }
     return a - d;
+  }
+  function readDefence(w, h) {
+    const C = w.ctrl || {};
+    const rushing = C.fwd > 0 || w.dcall.aggr === 'aggressive';
+    const soft = C.fwd < 0 || w.dcall.aggr === 'passive';
+    const gas = w.gas ? w.gas.us : 100;
+    const offside = w.D.filter((p) => p.retreat && upright(p)).length;
+    const deep = w.D.filter((p) => upright(p) && p.x > h.x + 14).length; // anyone home at the back?
+    let front = 1e9;
+    for (const d of w.D) if (upright(d) && d.x > h.x - 1 && Math.abs(d.y - h.y) < 12) front = Math.min(front, hyp(d.x - h.x, d.y - h.y));
+    return { rushing, soft, gas, tired: gas < 45, offside, deep, front };
   }
   function oppDecide(m) {
     const w = m.w, r = m.r, h = Sim.holder(w);
@@ -259,28 +275,62 @@
     const k = w.pending.kind, toLine = 100 - h.x;
     const eL = edgeOf(w, h, -1), eR = edgeOf(w, h, 1);
     const S = eR >= eL ? 'R' : 'L', edge = Math.max(eL, eR);
+    const R = readDefence(w, h);
+    const sharp = r() < 0.45 + 0.5 * m.str; // did they make the good read this time?
     const go = (id) => (has(id) ? Sim.act(w, id) : Sim.act(w, 'run'));
+    const pass = (side, ...kinds) => { for (const kd of kinds) if (has('pass' + side + '_' + kd)) return go('pass' + side + '_' + kd); return go('run'); };
     if (w.clockRed && m.score.them > m.score.us && has('touch')) return go('touch');
+
     if (k === 'ruck' || k === 'set') {
-      if (toLine < 5 && r() < 0.65) return go('pick_' + S);
+      // A phase plan, modelled on the modern 1-3-3-1: the pods carry close for a couple of phases to fix
+      // defenders, then the 10 pulls it back and they hit the edge; when they run out of width they turn back.
+      const wid = (d) => (d > 0 ? 70 - h.y : h.y); // metres of width on that side
+      let P = w.oppPlan;
+      if (!P || w.phase <= 1 || P.swaps !== w.swaps) {
+        P = w.oppPlan = { dir: wid(1) >= wid(-1) ? 1 : -1, n: 0, swaps: w.swaps };
+      } else if (wid(P.dir) < 14 || P.n >= 4) { P.dir = -P.dir; P.n = 0; } // out of room / pattern done: change direction
+      P.n++;
+      // they go where the numbers are; the width pattern only decides when the numbers are even
+      if (eR !== eL && (sharp || r() < 0.5)) { const nd = eR > eL ? 1 : -1; if (nd !== P.dir) { P.dir = nd; P.n = Math.max(P.n, 2); } }
+      const D = P.dir > 0 ? 'R' : 'L', dEdge = P.dir > 0 ? eR : eL;
+      const quick = w.lastRuckSpeed > 0 && w.lastRuckSpeed < 1.6; // genuinely quick ball = a scattered defence
+
+      // on your line: pick and drive, or pop to a pod (get it forward off the ground)
+      if (toLine < 5) return r() < 0.55 ? go('pick_' + D) : pass(D, 'pop');
+      // deep in their own half: kick for territory
       if (h.x < 22) return go(r() < 0.55 && has('box') ? 'box' : 'touch');
-      if (h.x < 40 && r() < 0.3 && has('box')) return go('box');
-      if (edge >= 2 && r() < 0.4 && has('pass' + S + '_wide')) return go('pass' + S + '_wide');
-      if (r() < 0.45 && has('pass' + S + '_mid')) return go('pass' + S + '_mid');
-      if (has('pass' + S + '_pop')) return go('pass' + S + '_pop');
-      return go('run');
+      if (h.x < 40 && P.n >= 2 && r() < (R.deep === 0 && sharp ? 0.45 : 0.22) && has('box')) return go('box');
+      // first phase off a set piece: a called play (40% of real tries are first-phase)
+      if (w.phase <= 1 && PLAYBOOK.length && h.x > 30 && toLine > 10 && r() < 0.08 + 0.12 * m.str) {
+        const blindy = wid(-P.dir) > 14 && r() < 0.25;
+        const pool = PLAYBOOK.filter((pl) => (blindy ? pl.id === 'blind' : pl.id !== 'blind'));
+        const play = pool[Math.floor(r() * pool.length)];
+        if (play && Sim.applyPlay(w, play)) return;
+      }
+      // your men are still getting back onside: attack that side right now
+      if (sharp && R.offside >= 2) return pass(D, R.offside >= 3 ? 'mid' : 'pop');
+      // a real overlap on the plan side, or quick ball / a gassed line with an edge: hit the edge
+      if (dEdge >= 3 && (sharp || r() < 0.4)) return pass(D, 'wide', 'mid');
+      if (dEdge >= 2 && (quick || R.tired || P.n >= 2) && sharp) return pass(D, r() < 0.5 ? 'wide' : 'mid', 'mid');
+      // a rushing line: short ball inside it (pods), the odd pull-back behind it
+      if (R.rushing) return r() < 0.75 ? pass(D, 'pop') : pass(D, 'mid');
+      // the pattern: pods carry close (phase 1-2 of this direction), then the pull-back to the 10
+      if (P.n <= 1) return r() < 0.2 && toLine < 30 ? go('pick_' + D) : r() < 0.6 ? pass(D, 'pop') : pass(D, 'mid');
+      if (P.n === 2) return pass(D, 'mid', 'pop');
+      return pass(D, dEdge >= 1 ? 'wide' : 'mid', 'mid');
     }
+
     // In space? Keep running — don't throw the ball back to men behind you.
-    let front = 1e9;
-    for (const d of w.D) if (d.ground <= 0 && !d.bound && d.x > h.x - 1 && Math.abs(d.y - h.y) < 12) front = Math.min(front, Math.hypot(d.x - h.x, d.y - h.y));
     const broke = (w.carrier && w.carrier.broke) || k === 'break';
-    if (broke || front > 9) {
-      if (front < 3.5) {
+    if (broke || R.front > 9) {
+      // last man back or nobody home: grubber / chip for the chasers to finish
+      if (R.front < 6 && R.deep === 0 && toLine < 30 && sharp && r() < 0.25) return go(has('grubber') ? 'grubber' : 'chip');
+      if (R.front < 3.5) {
         // about to be caught: give it to a support runner who is in more space
         let best = null, bs = 5;
         for (const q of w.A) {
-          if (q === h || q.ground > 0 || q.bound || q.x > h.x + 0.4 || Math.hypot(q.x - h.x, q.y - h.y) > 10) continue;
-          let md = 1e9; for (const d of w.D) if (d.ground <= 0) md = Math.min(md, Math.hypot(d.x - q.x, d.y - q.y));
+          if (q === h || !upright(q) || q.x > h.x + 0.4 || hyp(q.x - h.x, q.y - h.y) > 10) continue;
+          let md = 1e9; for (const d of w.D) if (d.ground <= 0) md = Math.min(md, hyp(d.x - q.x, d.y - q.y));
           if (md > bs) { bs = md; best = q; }
         }
         if (best) {
@@ -290,15 +340,26 @@
         }
         if (has('offload')) return go('offload');
       }
-      if (front < 7 && has('burst') && r() < 0.25 + 0.5 * m.str) return go('burst'); // better sides have more gas
+      if (R.front < 7 && has('burst') && r() < 0.25 + 0.5 * m.str) return go('burst'); // better sides have more gas
       return go('run');
     }
+    // the hit is coming: offload if a support man is right there and free, otherwise take it in and set the ruck
+    if (k === 'contact') {
+      const sup = w.A.some((q) => q !== h && upright(q) && q.x <= h.x + 0.5 && hyp(q.x - h.x, q.y - h.y) < 4.5);
+      if (sup && has('offload') && r() < (R.tired ? 0.55 : 0.3) * (0.6 + 0.8 * m.str)) return go('offload');
+      if (edge >= 1 && sharp && r() < 0.4) return pass(S, 'pop');
+      return go(has('contact') ? 'contact' : 'run');
+    }
     if (k === 'gather' && h.x < 22) return go(r() < 0.7 ? 'kick' : 'run');
-    if (k === 'gather' && h.x < 45 && r() < 0.45) return go('kick');
-    if (toLine < 18 && r() < 0.08 && has('grubber')) return go('grubber');
-    if (edge >= 1 && r() < 0.3 && has('pass' + S + '_mid')) return go('pass' + S + '_mid');
-    if (edge >= 1 && r() < 0.55 && has('pass' + S + '_pop')) return go('pass' + S + '_pop');
-    if (edge >= 2 && r() < 0.5 && has('pass' + S + '_wide')) return go('pass' + S + '_wide');
+    if (k === 'gather' && h.x < 45 && r() < (R.deep === 0 ? 0.6 : 0.4)) return go('kick');
+    // a rushing line with nobody behind it: chip over / grubber through
+    if (R.rushing && R.deep <= 1 && R.front < 8 && sharp && r() < 0.18 && has('chip')) return go(toLine < 25 && has('grubber') ? 'grubber' : 'chip');
+    if (toLine < 18 && R.deep === 0 && r() < 0.12 && has('grubber')) return go('grubber');
+    // pass to the overlap, run at a short side
+    if (edge >= 3 && (sharp || r() < 0.4)) return pass(S, 'wide', 'mid');
+    if (edge >= 2 && r() < 0.5) return pass(S, 'mid', 'pop');
+    if (edge >= 1 && r() < 0.55) return pass(S, 'pop');
+    if (R.tired && r() < 0.3) return pass(S, 'mid', 'pop');
     if (r() < 0.1 && has('offload')) return go('offload');
     return go('run');
   }

@@ -1,4 +1,4 @@
-/* 9-5 Rugby — renderer, time control and input. Rules live in sim.js / match.js. */
+/* Boxkick Rugby — renderer, time control and input. Rules live in sim.js / match.js. */
 (function () {
   'use strict';
   const { Sim, Match, Plays } = window;
@@ -85,7 +85,7 @@
     settings.live = $('optDef').value === 'live';
     M = Match.create({ oppStrength: settings.opp, length: settings.length, liveDefence: settings.live });
     focusHeld = false;
-    M.teams.us = 'NINE-FIVE';
+    M.teams.us = 'BOXKICK';
     $('feed').innerHTML = '';
     closeBook();
     show('match');
