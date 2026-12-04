@@ -82,22 +82,22 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 
 | Call | Keys | Effect |
 |---|---|---|
-| Aggression: Passive / Balanced / Aggressive | Q / W / E | Passive = hold line (1.8 m/s), +3% tackle, fewer dominant hits. Balanced = drift (3.0 m/s). Aggressive = rush (5.6 m/s, edges shoot up), 1.5× dominant tackles, −4% tackle, 5% offside penalty per ruck |
+| Aggression: Passive / Balanced / Aggressive | Q / W / E | **Also sets your tackle type.** Passive = hold line (1.8 m/s), chop tackles, +3% tackle, fewer dominant hits, **calls the mark** on kicks caught in your 22. Balanced = drift (3.0 m/s), chop tackles, calls the mark. Aggressive = rush (5.6 m/s, edges shoot up), **smash** tackles (−7%, ≥35% dominant, 6% high-tackle penalty), 1.5× dominant, −4% tackle, 5% offside penalty per ruck, plays on instead of calling the mark |
 | At the ruck: Compete / Fan out | A / S | Compete sends a jackal (36% steal if he beats their support; 14% of failed contests = hands-in-ruck penalty). Fan out puts everyone in the line |
 | Numbers: Shift ↑ / ↓ | Z / X | Two defenders' worth of numbers to that side |
 | Backfield: 1 deep / 2 deep | C / V | Override the default (2 in your half, 1 in theirs, 0 near your line) |
-| Tackle type: Chop / Smash / Choke / Jackal | 5–8 | Chop +6% success, half the dominance. Smash −7%, ≥35% dominant, 6% high-tackle penalty. Choke −3%, 22–32% held up = scrum to you. Jackal: +22% steal at the next ruck. **No type set = −14%** (caught flat-footed) |
 
-**One-time calls — only while focused — hold Space and press 1 / 2 / 3 / 4; timing decides how well they work**
+**Space — tap, mash or hold**
 
-| Call | Key | Timing |
+| Input | When | Effect |
 |---|---|---|
-| Shoot Up | 1 | The nearest defender flies at their next receiver for 1.8s. **Well timed** (pass in the air, or passed to him within 1s): +12% tackle, ≥50% dominant, 25% "man and ball" knocks it loose, and a much bigger intercept zone. **Early** (no pass comes): a hole in your line |
-| Counter-Ruck | 2 | Two defenders drive over their ruck. **Early** (before their second support man binds, <1.4s): 40% turnover, otherwise slows their ball 1.3s. **Late**: 12%, and two men out of your line. 6% off-feet penalty |
-| Charge Down | 3 | Nearest defender charges their 9. After the ball is available: if they kick inside 1.2s, 55% charge-down. **Too early** (ball still in the ruck): 45% offside penalty |
-| Call Mark | 4 | While their kick is in the air: a clean catch inside your 22 = free kick |
+| **Tap** | Just as their carrier runs into your tackler (within 0.45s of game time; easier while focused) | **Big hit**: +6% tackle, ≥60% dominant. Optional: no tap = a normal tackle |
+| **Mash** (6 presses) | While their ruck ball isn't out yet | **Compete** set = jackal (win = holding-on penalty to you); **Fan out** = counter-ruck (win = live turnover). Early (before their second support man binds) 13% + 5% if you mashed it inside 1.2s, otherwise slows their ball 1.2s. Late: 4%, and men out of your line. 6% off-feet penalty |
+| **Hold** (over 0.2s) | Any time | **Focus** (below) |
 
-**Defence runs at full speed. You choose when it slows.** Hold **Space** to **focus**: the game drops to 22% speed (8% in Chess mode) while your focus bar drains (about 3.6s for a full bar; it refills over about 14s, twice as fast while the ball is dead). **You steer the defence as one unit** with the arrow keys, focused or not. There is no single player to control or switch between: the AI keeps the wall's shape, and the arrows change how the whole line plays. **Focus is an edge on top:** slow-mo, the 1–4 one-time calls, +7% tackle success and a slightly quicker hit from your tacklers.
+**Automatic now:** shoot up = hold → while a pass is in the air · charge down = hold → as their 9/10 kicks (20% chance, 30% focused, from a man within 5m) · call mark = decided by your aggression.
+
+**Defence runs at full speed. You choose when it slows.** Hold **Space** to **focus**: the game drops to 22% speed (8% in Chess mode) while your focus bar drains (about 3.6s for a full bar; it refills over about 14s, twice as fast while the ball is dead). **You steer the defence as one unit** with the arrow keys, focused or not. There is no single player to control or switch between: the AI keeps the wall's shape, and the arrows change how the whole line plays. **Focus is an edge on top:** slow-mo (which makes the big-hit tap easier to time), +7% tackle success and a slightly quicker hit from your tacklers.
 
 | Key (hold) | The line | Effect |
 |---|---|---|
@@ -105,7 +105,7 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 | ← | **Sits back**: line speed ×0.4, stands 4m off the ball | **Safe tackles**: 17% missed, few dominant hits |
 | ↑ / ↓ | **Shifts** up or down the screen, up to 7m | Covers the side they're attacking |
 
-While focused, 1–4 fire the one-time calls. Strategy calls and tackle type can be changed any time.
+Strategy calls can be changed any time.
 
 "Their attack: Simulated" on the title screen brings back the one-line summaries if you only want to attack.
 

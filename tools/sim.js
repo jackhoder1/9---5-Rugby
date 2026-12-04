@@ -85,12 +85,13 @@ for (const [name, bot] of Object.entries(bots)) {
           if (m.w.dpending.kind === 'druck') {
             if (name === 'smart') { Sim.defCall(m.w, r() < 0.3 ? 'd_compete' : 'd_fan'); Sim.defCall(m.w, 'd_balanced'); }
             else Sim.defCall(m.w, pick(r, ['d_passive', 'd_balanced', 'd_aggressive']));
-          } else Sim.defCall(m.w, name === 'smart' ? 't_chop' : pick(r, ['t_chop', 't_smash', 't_choke', 't_jackal']));
+          }
+          m.w.dpending = null;
           sinceDecision = 0;
         }
         if (m.w.userDefending && m.w.pending) sinceDecision = 0;
-        if (m.w.userDefending && name === 'smart' && !m.w.dcall.tackle) Sim.defCall(m.w, 't_chop');
-        if (m.w.userDefending && r() < 0.01) { const od = Sim.defOptions(m.w); const ks = Object.keys(od).filter((k) => od[k]); if (ks.length) Sim.defCall(m.w, pick(r, ks)); }
+        // Space: random taps (big-hit timing is luck for a bot); the smart bot mashes at rucks
+        if (m.w.userDefending && r() < (name === 'smart' && m.w.mode === 'ruck' ? 0.25 : 0.01)) Sim.defCall(m.w, 'space');
         Match.update(m, dt);
         sinceDecision += dt;
         if (sinceDecision > 60) { stuck++; console.log('STUCK', name, i, m.w.mode, m.w.ball.state, m.w.pending, m.w.ruck && { avail: m.w.ruck.available, att: m.w.ruck.att.length }); break; }

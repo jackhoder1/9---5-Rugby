@@ -83,7 +83,7 @@
       },
       fatigue: 0, phase: 0, clockRed: false,
       userDefending: false, dpending: null, queued: null,
-      dcall: { sys: 'drift', aggr: 'balanced', compete: false, shift: 0, bf: 0, tackle: null },
+      dcall: { sys: 'drift', aggr: 'balanced', compete: false, shift: 0, bf: 0 },
       stats: { lineBreaks: 0, tacklesBeaten: 0, rucks: 0, ruckTime: 0, passes: 0, knockOns: 0, intercepts: 0, offloads: 0,
         dTackles: 0, dMissed: 0, dTurnovers: 0, dIntercepts: 0, dRucks: 0 },
       lastRuckSpeed: 0,
@@ -864,8 +864,9 @@
     pickOnsider(w, h, chasers);
     w.chaseTo = { x: Math.min(to.x, 104), y: clamp(to.y, 1, 69) };
     w.tPlay = w.t;
-    // charge-down: a called charger arriving on time, or anyone right on top of the kicker
-    for (const d of w.D) if (free(d) && ((d.charge > w.t && hyp(d.x - h.x, d.y - h.y) < 3.2 && w.rng() < 0.55) || (hyp(d.x - h.x, d.y - h.y) < 1.6 && d.x > h.x && w.rng() < 0.3))) {
+    // charge-down: your line pushing up (hold →) gets a man at the kicker; or anyone right on top of him
+    const pushing = w.userDefending && w.ctrl && w.ctrl.fwd > 0;
+    for (const d of w.D) if (free(d) && ((pushing && d.role !== 'bf' && hyp(d.x - h.x, d.y - h.y) < 5 && w.rng() < (w.focusing ? 0.3 : 0.2)) || (d.charge > w.t && hyp(d.x - h.x, d.y - h.y) < 3.2 && w.rng() < 0.55) || (hyp(d.x - h.x, d.y - h.y) < 1.6 && d.x > h.x && w.rng() < 0.3))) {
       if (w.userDefending) w.stats.dTurnovers++;
       say(w, 'CHARGED DOWN!', 'bad');
       w.ball.state = 'loose'; w.ball.x = h.x + 1; w.ball.y = h.y; w.ball.vx = -3 + w.rng() * 2; w.ball.vy = (w.rng() - 0.5) * 6; w.ball.h = 0; w.ball.lastKick = null;
@@ -1040,7 +1041,7 @@
       if (L.x >= 100) { say(w, 'They claim it in-goal. Goal-line drop-out.', 'neutral'); return stopPlay(w, { type: 'dropout' }); }
       say(w, 'Their #' + winner.num + ' takes the high ball.', 'bad');
       winner.x = L.x; winner.y = L.y;
-      if (w.userDefending && w.markCall && !ours && L.x >= 78) {
+      if (w.userDefending && w.dcall.aggr !== 'aggressive' && !ours && L.x >= 78) {
         w.markCall = false;
         say(w, '"MARK!" Clean catch in your 22 — free kick.', 'good');
         return stopPlay(w, { type: 'mark', x: L.x, y: L.y });
@@ -1097,20 +1098,18 @@
     }
     // tackle
     // your defence: decide the tackle as the carrier arrives
-    if (false && w.userDefending && c && !c.tackleAsked && !w.dpending && !w.dcall.tackle) {
-      let nd = 1e9;
-      for (const d of w.D) if (free(d) && !d.retreat) nd = Math.min(nd, hyp(d.x - h.x, d.y - h.y));
-      if (nd < 6) { c.tackleAsked = true; w.dpending = { kind: 'dtackle', t: w.t }; }
-    }
     let tk = null, td = 1.5;
     for (const d of w.D) { if (!free(d) || d.retreat) continue; const dd = hyp(d.x - h.x, d.y - h.y); if (dd < td) { td = dd; tk = d; } }
     if (!tk) return;
-    let tt = w.userDefending ? w.dcall.tackle || 'none' : 'std';
+    // your tackle type comes from your aggression (passive/balanced chop, aggressive smash); the arrows override it
+    let tt = w.userDefending ? TACKLE_OF[w.dcall.aggr] || 'chop' : 'std';
     if (w.userDefending && w.ctrl && w.ctrl.fwd) {
       tt = w.ctrl.fwd > 0 ? 'smash' : 'chop';
       say(w, w.ctrl.fwd > 0 ? 'DRIVING TACKLE!' : 'Safe tackle — wrap and hold.', 'neutral');
     }
-    if (w.userDefending && w.dpending && w.dpending.kind === 'dtackle') w.dpending = null; // tackle type is sticky
+    // tap Space just as he runs into your man = a bigger hit (optional)
+    const bigHit = w.userDefending && w.hitAt != null && w.t - w.hitAt >= 0 && w.t - w.hitAt < HIT_WINDOW;
+    if (bigHit) w.hitAt = null;
     const hv = hyp(h.vx, h.vy);
     const chasing = tk.x < h.x - 0.3;
     let helpers = 0;
@@ -1118,11 +1117,10 @@
     let p = w.opp.tackle + 0.06 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (hv > 6.5 ? 0.05 : 0) - (chasing ? 0.25 : 0) - (!h.fwd && tk.fwd ? 0.06 : 0);
     if (c && c.pick) p += 0.08;
     if (c && c.burstUntil > w.t) p -= h.fwd ? 0.08 : 0.15;
-    if (w.userDefending) p = 0.87 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (chasing ? 0.25 : 0) - (c && c.burstUntil > w.t ? 0.12 : 0) + ({ chop: 0.06, smash: -0.07, choke: -0.03, jackal: 0, none: -0.14 }[tt] || 0)
+    if (w.userDefending) p = 0.87 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (chasing ? 0.25 : 0) - (c && c.burstUntil > w.t ? 0.12 : 0) + ({ chop: 0.06, smash: -0.07 }[tt] || 0) + (bigHit ? 0.06 : 0)
       + ({ passive: 0.03, balanced: 0, aggressive: -0.04 }[w.dcall.aggr] || 0)
       + (tk.shoot && tk.shoot.target === h.id && tk.shoot.good ? 0.12 : 0);
     if (w.userDefending && w.focusing) p += 0.07; // focus: you read the carry
-    if (w.userDefending && tt === 'none') say(w, 'No tackle call — caught flat-footed!', 'bad');
     if (r() < clamp(p, 0.3, 0.96)) {
       if (w.userDefending) w.stats.dTackles++;
       const closing = (tk.vx * (h.x - tk.x) + tk.vy * (h.y - tk.y)) / Math.max(0.3, hyp(h.x - tk.x, h.y - tk.y));
@@ -1130,6 +1128,7 @@
       if (tt === 'smash') pDom = Math.max(0.35, pDom * 2);
       if (tt === 'chop') pDom *= 0.5;
       if (w.userDefending) pDom *= { passive: 0.6, balanced: 1, aggressive: 1.5 }[w.dcall.aggr] || 1;
+      if (bigHit) { pDom = Math.max(0.6, pDom * 2); say(w, 'BIG HIT! #' + tk.num + ' times it perfectly!', 'good'); }
       // a well-timed shoot: man and ball — he's hit as he catches it
       if (w.userDefending && tk.shoot && tk.shoot.target === h.id && tk.shoot.good) {
         pDom = Math.max(pDom, 0.5);
@@ -1149,13 +1148,6 @@
         say(w, 'Too high! PENALTY against your defence — high tackle.', 'bad');
         return stopPlay(w, { type: 'penalty_us', x: h.x, y: h.y, why: 'high tackle' });
       }
-      if (tt === 'choke' && r() < (h.fwd ? 0.22 : 0.32)) {
-        tk.ground = 0.5;
-        w.stats.dTurnovers++;
-        say(w, 'CHOKE TACKLE! Held up off the ground — turnover scrum to you.', 'good');
-        return stopPlay(w, { type: 'turnover', x: h.x, y: h.y, why: 'Held up — choke tackle' });
-      }
-      if (tt === 'jackal') w.jackalNext = true;
       // offload in the tackle
       if (c && c.offload && !dominant) {
         const sup = w.A.filter((q) => q !== h && free(q) && hyp(q.x - h.x, q.y - h.y) < 4 && q.x <= h.x + 0.5).sort((a2, b2) => hyp(a2.x - h.x, a2.y - h.y) - hyp(b2.x - h.x, b2.y - h.y))[0];
@@ -1304,18 +1296,10 @@
   // Defensive calls (user defending).
   // Strategy calls stay until you change them; one-time calls (o_*) depend on timing.
   const AGGR_SYS = { passive: 'hold', balanced: 'drift', aggressive: 'rush' };
-  function defOptions(w) {
-    const o = { o_shoot: false, o_cruck: false, o_charge: false, o_mark: false };
-    if (!w.userDefending || w.mode === 'stopped' || w.mode === 'idle') return o;
-    const b = w.ball, h = holder(w);
-    const shooting = w.D.some((p) => p.shoot && p.shoot.until > w.t);
-    o.o_shoot = !shooting && (b.state === 'held' || (b.state === 'air' && b.air.kind === 'pass')) && w.mode !== 'maul';
-    o.o_cruck = w.mode === 'ruck' && w.ruck && !w.ruck.available && !w.ruck.countered;
-    o.o_charge = (w.mode === 'ruck' || w.mode === 'set') && !w.D.some((p) => p.charge > w.t);
-    o.o_mark = b.state === 'air' && b.air.kind !== 'pass' && b.air.kind !== 'throw' && !w.markCall;
-    void h;
-    return o;
-  }
+  const TACKLE_OF = { passive: 'chop', balanced: 'chop', aggressive: 'smash' };
+  const HIT_WINDOW = 0.45; // sim seconds before contact that a Space tap still counts (focus slows the clock = easier)
+  const MASH_N = 6;        // Space presses at a ruck to get bodies over the ball
+  function defOptions(w) { void w; return {}; }
   function flashT(w, good, text) { say(w, text, good ? 'good' : 'bad'); }
   function defCall(w, id) {
     const D = w.dcall, r = w.rng;
@@ -1329,56 +1313,41 @@
       case 'd_down': D.shift = D.shift === 1 ? 0 : 1; redoDefence(w); return true;
       case 'd_bf1': D.bf = D.bf === 1 ? 0 : 1; redoDefence(w); return true;
       case 'd_bf2': D.bf = D.bf === 2 ? 0 : 2; redoDefence(w); return true;
-      case 't_chop': case 't_smash': case 't_choke': case 't_jackal':
-        D.tackle = id.slice(2);
-        if (w.dpending && w.dpending.kind === 'dtackle') w.dpending = null;
-        return true;
     }
-    const o = defOptions(w);
-    if (!o[id]) return false;
-    if (id === 'o_shoot') {
-      // shoot at the next receiver; best timed as the pass leaves the hands
-      const b = w.ball, h = holder(w);
-      let tg = null, good = false;
-      if (b.state === 'air' && b.air.kind === 'pass') { tg = w.players[b.air.target]; good = true; }
-      else if (h && h.team === 'A') tg = passTarget(w, h, w.dir || 1, 'mid') || passTarget(w, h, w.dir || 1, 'pop') || passTarget(w, h, -(w.dir || 1), 'pop');
-      if (!tg) return false;
-      const sh = w.D.filter((p) => free(p) && !p.retreat && p.role !== 'bf').sort((a, c) => hyp(a.x - tg.x, a.y - tg.y) - hyp(c.x - tg.x, c.y - tg.y))[0];
-      if (!sh) return false;
-      sh.shoot = { target: tg.id, until: w.t + 1.8, good, at: w.t };
-      sh.shooter = true;
-      flashT(w, good, good ? 'SHOOT! #' + sh.num + ' flies out of the line as the pass goes — well timed.' : '#' + sh.num + ' shoots up at their #' + tg.num + '...');
-      return true;
-    }
-    if (id === 'o_cruck') {
-      const R = w.ruck;
-      R.countered = true;
-      const early = R.att.length < 2 && w.t - R.t0 < 1.4;
-      const bodies = w.D.filter((p) => free(p) && !p.retreat && p.role !== 'bf').sort((a, c) => hyp(a.x - R.x, a.y - R.y) - hyp(c.x - R.x, c.y - R.y)).slice(0, 2);
-      bodies.forEach((p) => { p.x = R.x + 0.7; p.y = R.y + (r() - 0.5); p.bound = true; R.def.push(p.id); });
-      if (r() < 0.06) { flashT(w, false, 'Counter-ruck off your feet — PENALTY against you.'); stopPlay(w, { type: 'penalty_us', x: R.x, y: R.y, why: 'off feet at the ruck' }); return true; }
-      if (r() < (early ? 0.4 : 0.12)) {
-        w.stats.dTurnovers++;
-        flashT(w, true, early ? 'COUNTER-RUCK! Timed perfectly — you drive over the ball!' : 'Counter-ruck wins it — late, but it works!');
-        stopPlay(w, { type: 'turnover', x: R.x, y: R.y, why: 'Counter-ruck', live: true, holder: bodies[0] ? bodies[0].id : null });
-        return true;
-      }
-      R.availAt = (R.availAt || w.t) + (early ? 1.3 : 0.6); R.slowed = true;
-      flashT(w, early, early ? 'Counter-ruck slows their ball right down.' : 'Counter-ruck too late — two men out of your line.');
-      return true;
-    }
-    if (id === 'o_charge') {
-      const hb = w.players[w.halfback];
-      const ch = w.D.filter((p) => free(p) && p.role !== 'bf').sort((a, c) => hyp(a.x - hb.x, a.y - hb.y) - hyp(c.x - hb.x, c.y - hb.y))[0];
-      if (!ch) return false;
-      const ballOut = w.pending && (w.pending.kind === 'ruck' || w.pending.kind === 'set');
-      if (!ballOut && r() < 0.45) { flashT(w, false, 'Charged too early — OFFSIDE. Penalty against you.'); stopPlay(w, { type: 'penalty_us', x: hb.x + 1, y: hb.y, why: 'offside at the ruck' }); return true; }
-      ch.charge = w.t + 1.2;
-      flashT(w, ballOut, ballOut ? '#' + ch.num + ' charges the 9!' : '#' + ch.num + ' charges early — got away with it.');
-      return true;
-    }
-    if (id === 'o_mark') { w.markCall = true; flashT(w, true, 'Catcher calls for the mark...'); return true; }
+    if (id === 'space') return spaceTap(w);
     return false;
+  }
+  // Space tap on defence: at a ruck it's a mash to jackal / counter-ruck; in open play it times a big hit
+  function spaceTap(w) {
+    if (!w.userDefending) return false;
+    const R = w.ruck;
+    if (w.mode === 'ruck' && R && !R.available && !R.countered) {
+      R.mash = (R.mash || 0) + 1;
+      if (R.mash === 1) R.mash0 = w.t;
+      if (R.mash >= MASH_N) counterRuck(w, w.t - R.mash0);
+      return true;
+    }
+    w.hitAt = w.t;
+    return true;
+  }
+  function counterRuck(w, took) {
+    const R = w.ruck, r = w.rng;
+    R.countered = true;
+    const quick = took < 1.2, early = R.att.length < 2 && w.t - R.t0 < 1.6;
+    const jackal = w.dcall.compete;
+    const bodies = w.D.filter((p) => free(p) && !p.retreat && p.role !== 'bf').sort((a, c) => hyp(a.x - R.x, a.y - R.y) - hyp(c.x - R.x, c.y - R.y)).slice(0, jackal ? 1 : 2);
+    bodies.forEach((p) => { p.x = R.x + 0.7; p.y = R.y + (r() - 0.5); p.bound = true; R.def.push(p.id); });
+    if (r() < 0.06) { flashT(w, false, (jackal ? 'Jackal' : 'Counter-ruck') + ' off your feet — PENALTY against you.'); stopPlay(w, { type: 'penalty_us', x: R.x, y: R.y, why: 'off feet at the ruck' }); return true; }
+    const pWin = (early ? 0.13 : 0.04) + (quick ? 0.05 : 0) + (jackal ? 0.02 : 0);
+    if (r() < pWin) {
+      w.stats.dTurnovers++;
+      if (jackal) { flashT(w, true, 'JACKAL! #' + (bodies[0] ? bodies[0].num : '') + ' gets his hands on it — PENALTY to you!'); stopPlay(w, { type: 'penalty_them', x: R.x, y: R.y, why: 'holding on' }); }
+      else { flashT(w, true, 'COUNTER-RUCK! You drive over the ball!'); stopPlay(w, { type: 'turnover', x: R.x, y: R.y, why: 'Counter-ruck', live: true, holder: bodies[0] ? bodies[0].id : null }); }
+      return true;
+    }
+    R.availAt = (R.availAt || w.t) + (early ? 1.2 : 0.6); R.slowed = true;
+    flashT(w, early, early ? (jackal ? 'Jackal slows their ball right down.' : 'Counter-ruck slows their ball right down.') : 'Too late at the ruck — ' + bodies.length + ' out of your line.');
+    return true;
   }
   // Drawn runner lines (absolute points) for the next phase.
   function setRuns(w, runs) { w.queuedRuns = Object.assign(w.queuedRuns || {}, runs); }

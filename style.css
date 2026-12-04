@@ -174,7 +174,7 @@ button { font-family: var(--font); cursor: pointer; }
 }
 
 /* defence focus bar */
-.focusgrp { grid-column: span 2; }
+.focusgrp { grid-column: span 3; }
 #focusBox { height: 100%; min-height: 44px; border: 3px solid #3a5e8c; background: #0a140e; padding: 6px 8px; display: flex; flex-direction: column; justify-content: center; gap: 6px; cursor: pointer; user-select: none; touch-action: none; }
 #focusBox .fl { font-size: 8px; color: #9fc0ff; display: flex; justify-content: space-between; gap: 6px; }
 #focusBox kbd { font-family: var(--font); font-size: 6px; color: var(--dim); }

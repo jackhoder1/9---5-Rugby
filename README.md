@@ -34,7 +34,7 @@ Best in landscape. Pick **Thinking time → Chess** on the title screen to freez
 
 Faded buttons aren't available right now. Buttons stay live while your carrier runs, and pressing one while a pass is in the air queues the receiver's move.
 
-**Defence:** runs at full speed. You steer the whole line as one unit: hold **→** push up (driving tackles, shoot up on passes) · hold **←** sit back (safe tackles) · **↑/↓** shift the line. Hold **Space** to focus, then 1–4 for one-time calls (slow-mo that drains a refilling focus bar; one-time calls only work while focused) · Q/W/E passive/balanced/aggressive · A/S compete/fan · Z/X shift numbers · C/V 1 or 2 deep · 5–8 chop/smash/choke/jackal tackle · while holding Space: 1 shoot up · 2 counter-ruck · 3 charge down · 4 call mark. Hover a button to preview the pass or kick on the pitch.
+**Defence:** runs at full speed. You steer the whole line as one unit: hold **→** push up (driving tackles, shoot up on passes, charge down kicks) · hold **←** sit back (safe tackles) · **↑/↓** shift the line. **Space**: tap as their carrier hits your man = big hit · mash at a ruck = jackal / counter-ruck · hold = focus (slow-mo, drains a refilling bar). Q/W/E passive/balanced/aggressive (also sets the tackle: chop / chop / smash, and whether you call the mark) · A/S compete/fan · Z/X shift numbers · C/V 1 or 2 deep. Hover a button to preview the pass or kick on the pitch.
 
 **Goal kicking:** after a try, slide along the conversion line (mouse / ↑↓ / wheel), click or Space to start the run-up, click or Space again as the marker crosses the gold zone. Penalty goals work the same way.
 

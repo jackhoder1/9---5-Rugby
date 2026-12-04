@@ -14,7 +14,7 @@
     gold: '#ffd23f', ball: '#c47a2c',
   };
   const KEYS = { q: 'passL_pop', a: 'passL_mid', z: 'passL_wide', w: 'run', ' ': 'run', e: 'passR_pop', d: 'passR_mid', c: 'passR_wide', 1: 'pick_L', 2: 'pick_R', 3: 'kpass_L', 4: 'kpass_R', x: 'contact', g: 'grubber', b: 'box', f: 'k5022', r: 'drop', t: 'touch', m: 'mark', s: 'set', k: 'kick', h: 'chip', j: 'burst', shift: 'burst', o: 'offload' };
-  const DKEYS = { q: 'd_passive', w: 'd_balanced', e: 'd_aggressive', a: 'd_compete', s: 'd_fan', z: 'd_up', x: 'd_down', c: 'd_bf1', v: 'd_bf2', 5: 't_chop', 6: 't_smash', 7: 't_choke', 8: 't_jackal', 1: 'o_shoot', 2: 'o_cruck', 3: 'o_charge', 4: 'o_mark' };
+  const DKEYS = { q: 'd_passive', w: 'd_balanced', e: 'd_aggressive', a: 'd_compete', s: 'd_fan', z: 'd_up', x: 'd_down', c: 'd_bf1', v: 'd_bf2', };
   const QUEUEABLE = ['passL_pop', 'passL_mid', 'passL_wide', 'run', 'contact', 'passR_pop', 'passR_mid', 'passR_wide', 'burst', 'offload', 'kick', 'chip', 'grubber', 'kpass_L', 'kpass_R'];
   const DEF = () => !!(M && M.w.userDefending);
 
@@ -55,6 +55,18 @@
   const FOCUS_DRAIN = 28, FOCUS_REGEN = 7; // per real second (full bar ≈ 3.6s of focus, ≈ 14s to refill)
   let focus = 100, focusHeld = false;
   const arrows = { up: false, down: false, left: false, right: false };
+  // Space on defence: every press is a tap (big hit / ruck mash); held past HOLD_MS it becomes focus
+  const HOLD_MS = 200;
+  let spaceDown = false, spaceAt = 0;
+  function spaceTap() {
+    if (!M || paused || M.panel || M.next || !DEF()) return;
+    const w = M.w;
+    if (Sim.defCall(w, 'space')) {
+      const R = w.ruck;
+      if (w.mode === 'ruck' && R && R.mash && !R.countered) beep(380 + R.mash * 70, 0.03);
+      else beep(240, 0.03);
+    }
+  }
   const focusing = () => focusHeld && focus > 0 && DEF() && !M.panel && !M.next;
   let drawRuns = {};       // id -> [[x,y]]
   let drag = null;
@@ -125,8 +137,7 @@
       h += chip(D.compete ? 'y' : '', 'RUCK', D.compete ? 'COMPETE' : 'FAN OUT');
       h += chip('', 'DEEP', D.bf || 'AUTO');
       if (D.shift) h += chip('', 'SHIFT', D.shift < 0 ? '↑' : '↓');
-      if (w.markCall) h += chip('g', 'MARK', 'CALLED');
-      h += chip(D.tackle ? 'y' : 'r', 'TACKLE', D.tackle ? D.tackle.toUpperCase() : 'NOT SET');
+      h += chip(D.aggr === 'aggressive' ? 'r' : 'y', 'TACKLE', D.aggr === 'aggressive' ? 'SMASH' : 'CHOP');
       h += chip('', 'THEIR PHASE', w.phase);
       h += chip('', 'TACKLES', w.stats.dTackles + ' MADE / ' + w.stats.dMissed + ' MISSED');
       const off = w.A.filter((p) => p.ground <= 0 && w.ruck && p.x > w.ruck.x + 1).length;
@@ -156,7 +167,6 @@
   function updateDefButtons() {
     const w = M.w, D = w.dcall, dp = w.dpending;
     const ok = !M.panel && !M.next && w.mode !== 'idle' && w.mode !== 'stopped';
-    const once = Sim.defOptions(w);
     const f = focusing();
     $('dbar').classList.toggle('ask', !!dp);
     $('dbar').classList.toggle('focusing', f);
@@ -165,14 +175,11 @@
     document.querySelectorAll('#dbar button').forEach((b) => {
       const id = b.dataset.id;
       if (!id) return;
-      const on = ok && (id.startsWith('o_') ? !!once[id] && f : true);
+      const on = ok;
       b.classList.toggle('on', on); b.classList.toggle('off', !on);
       const sel = id === 'd_' + (D.aggr || 'balanced') || (id === 'd_compete' && D.compete) || (id === 'd_fan' && !D.compete) ||
-        (id === 'd_up' && D.shift === -1) || (id === 'd_down' && D.shift === 1) || (id === 'd_bf1' && D.bf === 1) || (id === 'd_bf2' && D.bf === 2) ||
-        id === 't_' + D.tackle || (id === 'o_mark' && w.markCall);
+        (id === 'd_up' && D.shift === -1) || (id === 'd_down' && D.shift === 1) || (id === 'd_bf1' && D.bf === 1) || (id === 'd_bf2' && D.bf === 2);
       b.classList.toggle('sel', !!sel);
-      const asked = dp && dp.kind === 'dtackle' && /^t_/.test(id);
-      b.style.borderColor = asked ? 'var(--gold)' : '';
     });
   }
   function updateButtons() {
@@ -202,7 +209,6 @@
     if (!M || paused) return;
     if (DEF()) {
       if (M.panel || M.next) return;
-      if (id.startsWith('o_') && !focusing()) { flash('HOLD SPACE TO FOCUS', 'bad'); return; }
       if (Sim.defCall(M.w, id)) beep(660, 0.05);
       return;
     }
@@ -377,8 +383,8 @@
     if (bookOpen && /^[1-9]$/.test(k)) { bookSel = +k - 1; renderBook(); return; }
     if (bookOpen && k === 'enter') return runSelected();
     if (DEF()) {
-      // SPACE: hold = focus (1-4 calls live while holding). Arrows steer the whole line.
-      if (k === ' ') { e.preventDefault(); if (!e.repeat && focus > 0) focusHeld = true; return; }
+      // SPACE: tap = big hit as he runs into you / mash at a ruck to contest; hold = focus. Arrows steer the whole line.
+      if (k === ' ') { e.preventDefault(); if (!e.repeat) { spaceDown = true; spaceAt = performance.now(); spaceTap(); } return; }
       const ak = { arrowup: 'up', arrowdown: 'down', arrowleft: 'left', arrowright: 'right' }[k];
       if (ak) { e.preventDefault(); arrows[ak] = true; return; }
       if (DKEYS[k]) { e.preventDefault(); press(DKEYS[k]); }
@@ -388,16 +394,16 @@
   });
 
   window.addEventListener('keyup', (e) => {
-    if (e.key === ' ') focusHeld = false;
+    if (e.key === ' ') { focusHeld = false; spaceDown = false; }
     const ak = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
     if (ak) arrows[ak] = false;
   });
-  window.addEventListener('blur', () => { focusHeld = false; for (const a in arrows) arrows[a] = false; });
+  window.addEventListener('blur', () => { focusHeld = false; spaceDown = false; for (const a in arrows) arrows[a] = false; });
   // touch / mouse: press and hold the FOCUS box
   const fb = $('focusBox');
-  fb.addEventListener('pointerdown', (e) => { e.preventDefault(); focusHeld = true; fb.setPointerCapture(e.pointerId); });
-  fb.addEventListener('pointerup', () => { focusHeld = false; });
-  fb.addEventListener('pointercancel', () => { focusHeld = false; });
+  fb.addEventListener('pointerdown', (e) => { e.preventDefault(); spaceDown = true; spaceAt = performance.now(); spaceTap(); fb.setPointerCapture(e.pointerId); });
+  fb.addEventListener('pointerup', () => { focusHeld = false; spaceDown = false; });
+  fb.addEventListener('pointercancel', () => { focusHeld = false; spaceDown = false; });
 
   // the whole defensive line is yours: show what it's doing just above it, and the controls under the pitch
   function drawCtrl(w) {
@@ -413,8 +419,17 @@
       g.font = '11px "Press Start 2P", monospace';
       g.fillStyle = '#000'; g.fillText('LINE ' + tag, x + 1, y + 1); g.fillStyle = '#6fe3ff'; g.fillText('LINE ' + tag, x, y);
     }
+    // their ruck: mash Space to contest it
+    const R = w.ruck;
+    if (w.mode === 'ruck' && R && !R.available && !R.countered) {
+      const n = Math.min(6, R.mash || 0), [rx, ry0] = S(R.x, R.y), ry = Math.max(ry0, 70);
+      const t = 'MASH SPACE · ' + (w.dcall.compete ? 'JACKAL' : 'COUNTER-RUCK');
+      g.font = '10px "Press Start 2P", monospace';
+      g.fillStyle = '#000'; g.fillText(t, rx + 1, ry - 29); g.fillStyle = COL.gold; g.fillText(t, rx, ry - 30);
+      for (let i = 0; i < 6; i++) { g.fillStyle = i < n ? COL.gold : 'rgba(0,0,0,0.6)'; g.fillRect(rx - 33 + i * 11, ry - 24, 9, 6); }
+    }
     g.font = '9px "Press Start 2P", monospace'; g.fillStyle = 'rgba(111,227,255,0.8)';
-    g.fillText('HOLD → PUSH UP · ← SIT BACK · ↑↓ SHIFT THE LINE · HOLD SPACE = FOCUS', VW / 2, VH - 10);
+    g.fillText('HOLD → PUSH UP · ← SIT BACK · ↑↓ SHIFT · TAP SPACE AT CONTACT = BIG HIT · HOLD = FOCUS', VW / 2, VH - 10);
     g.textAlign = 'start';
   }
 
@@ -529,6 +544,7 @@
       if (aiming && !Sim.options(w).kick.ok) aiming = false;
       // on defence the arrows steer the whole line (screen directions: the attack comes from the right,
       // so → = push up / driving tackles, ← = sit back / safe tackles, ↑/↓ = shift the line)
+      if (spaceDown && !focusHeld && focus > 0 && performance.now() - spaceAt >= HOLD_MS) focusHeld = true;
       w.ctrl = w.userDefending ? { fwd: (arrows.right ? 1 : 0) - (arrows.left ? 1 : 0), lat: (arrows.down ? 1 : 0) - (arrows.up ? 1 : 0) } : null;
       // focus (hold Space) is an edge: slow-mo, 1-4 calls, sharper tackles
       w.focusing = focusing();
@@ -593,7 +609,7 @@
       const grd = g.createRadialGradient(VW / 2, VH / 2, VH * 0.35, VW / 2, VH / 2, VW * 0.7);
       grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,' + (0.45 * slow).toFixed(3) + ')');
       g.fillStyle = grd; g.fillRect(0, 0, VW, VH);
-      const txt = w.userDefending ? (focusing() ? 'FOCUS ★ — SHARPER TACKLES · 1-4 CALLS' : '') : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : 'YOUR CALL') : '';
+      const txt = w.userDefending ? (focusing() ? 'FOCUS ★ — SHARPER TACKLES' : '') : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : 'YOUR CALL') : '';
       if (txt && !M.panel) {
         g.font = '14px "Press Start 2P", monospace'; g.fillStyle = COL.gold; g.textAlign = 'right';
         g.fillText((settings.think === 0 ? '' : 'SLOW-MO · ') + txt, VW - 16, 30); g.textAlign = 'start';
