@@ -265,13 +265,15 @@
       if (toLine < 5 && r() < 0.65) return go('pick_' + S);
       if (h.x < 22) return go(r() < 0.55 && has('box') ? 'box' : 'touch');
       if (h.x < 40 && r() < 0.3 && has('box')) return go('box');
-      if (edge >= 1 && r() < 0.5 && has('pass' + S + '_wide')) return go('pass' + S + '_wide');
+      if (edge >= 2 && r() < 0.4 && has('pass' + S + '_wide')) return go('pass' + S + '_wide');
+      if (r() < 0.45 && has('pass' + S + '_mid')) return go('pass' + S + '_mid');
       if (has('pass' + S + '_pop')) return go('pass' + S + '_pop');
       return go('run');
     }
     if (k === 'gather' && h.x < 22) return go(r() < 0.7 ? 'kick' : 'run');
     if (k === 'gather' && h.x < 45 && r() < 0.45) return go('kick');
     if (toLine < 18 && r() < 0.08 && has('grubber')) return go('grubber');
+    if (edge >= 1 && r() < 0.3 && has('pass' + S + '_mid')) return go('pass' + S + '_mid');
     if (edge >= 1 && r() < 0.55 && has('pass' + S + '_pop')) return go('pass' + S + '_pop');
     if (edge >= 2 && r() < 0.5 && has('pass' + S + '_wide')) return go('pass' + S + '_wide');
     if (r() < 0.1 && has('offload')) return go('offload');

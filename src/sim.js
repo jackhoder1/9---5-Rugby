@@ -556,9 +556,10 @@
       if (lat < 1.5) continue;
       if (p.x > h.x + 0.4) continue;
       const dd = hyp(p.x - h.x, p.y - h.y);
-      if (type === 'pop' ? lat > 9.5 || dd > 11 : lat < 7 || dd > 27) continue;
+      if (type === 'pop' ? lat > 9.5 || dd > 11 : type === 'mid' ? lat < 5 || lat > 15 || dd > 17 : lat < 12 || dd > 27) continue;
       let s;
       if (type === 'pop') s = -lat;
+      else if (type === 'mid') s = (p.fwd ? -20 : 0) - lat + (p.num === 10 ? 3 : 0); // first receiver: the 10 or nearest back
       else {
         let md = 1e9;
         for (const d of w.D) if (d.ground <= 0 && !d.bound) md = Math.min(md, hyp(d.x - p.x, d.y - p.y));
@@ -582,14 +583,14 @@
     const h = holder(w), pend = w.pending;
     const o = {};
     const no = { ok: false };
-    ['passL_pop', 'passL_wide', 'run', 'passR_pop', 'passR_wide', 'burst', 'offload', 'pick_L', 'pick_R', 'kpass_L', 'kpass_R', 'chip', 'grubber', 'kick', 'box', 'k5022', 'drop', 'touch', 'set'].forEach((k) => (o[k] = no));
+    ['passL_pop', 'passL_mid', 'passL_wide', 'run', 'passR_pop', 'passR_mid', 'passR_wide', 'burst', 'offload', 'pick_L', 'pick_R', 'kpass_L', 'kpass_R', 'chip', 'grubber', 'kick', 'box', 'k5022', 'drop', 'touch', 'set'].forEach((k) => (o[k] = no));
     if (!h || w.mode === 'stopped') return o;
     // live: your carrier is already running — you can still act at full speed
     const live = !pend && h.team === 'A' && w.mode === 'play' && w.carrier && w.carrier.id === h.id;
     if (!pend && !live) return o;
     const atBase = !!pend && (pend.kind === 'ruck' || pend.kind === 'set');
     const c = w.carrier;
-    for (const [k, side, type] of [['passL_pop', -1, 'pop'], ['passL_wide', -1, 'wide'], ['passR_pop', 1, 'pop'], ['passR_wide', 1, 'wide']]) {
+    for (const [k, side, type] of [['passL_pop', -1, 'pop'], ['passL_mid', -1, 'mid'], ['passL_wide', -1, 'wide'], ['passR_pop', 1, 'pop'], ['passR_mid', 1, 'mid'], ['passR_wide', 1, 'wide']]) {
       const t = passTarget(w, h, side, type);
       if (t) o[k] = { ok: true, kind: 'pass', to: { x: t.x, y: t.y }, who: t.num };
     }
@@ -675,8 +676,8 @@
     if (atBase) ballPlayed(w);
     w.pending = null;
     switch (id) {
-      case 'passL_pop': case 'passR_pop': case 'passL_wide': case 'passR_wide': {
-        const side = id[4] === 'L' ? -1 : 1, type = id.endsWith('pop') ? 'pop' : 'wide';
+      case 'passL_pop': case 'passR_pop': case 'passL_mid': case 'passR_mid': case 'passL_wide': case 'passR_wide': {
+        const side = id[4] === 'L' ? -1 : 1, type = id.endsWith('pop') ? 'pop' : id.endsWith('mid') ? 'mid' : 'wide';
         doPass(w, h, passTarget(w, h, side, type) || w.players.find((p) => p.num === o.who && p.team === 'A'), type);
         break;
       }
@@ -736,13 +737,13 @@
   function doPass(w, h, t, type, scripted) {
     if (!t) return;
     const dd = hyp(t.x - h.x, t.y - h.y);
-    const spd = type === 'wide' ? 17 : 13;
+    const spd = type === 'wide' ? 17 : type === 'mid' ? 15 : 13;
     const dur = dd / spd + 0.12;
     let lx = t.x + t.vx * dur, ly = t.y + t.vy * dur;
     if (t.run && t.run.active) { lx = t.x + t.vx * dur; ly = t.y + t.vy * dur; }
     lx = Math.min(lx, h.x + 0.3); // flat or back, never forward
     w.ball.state = 'air';
-    w.ball.air = { kind: 'pass', type, from: { x: h.x, y: h.y }, to: { x: lx, y: clamp(ly, 0.5, 69.5) }, t0: w.t, dur, target: t.id, apex: type === 'wide' ? 1.6 : 0.9, kicker: h.id, scripted };
+    w.ball.air = { kind: 'pass', type, from: { x: h.x, y: h.y }, to: { x: lx, y: clamp(ly, 0.5, 69.5) }, t0: w.t, dur, target: t.id, apex: type === 'wide' ? 1.6 : type === 'mid' ? 1.2 : 0.9, kicker: h.id, scripted };
     w.ball.holder = -1;
     w.carrier = null;
     w.stats.passes++;
@@ -822,7 +823,7 @@
           if (!free(d) || a.checked.has(d.id)) continue;
           if (hyp(d.x - b.x, d.y - b.y) < (d.shooter ? 1.4 : 0.9) && u > 0.15 && u < 0.9) {
             a.checked.add(d.id);
-            if (r() < (d.shooter ? (a.type === 'wide' ? 0.7 : 0.35) : a.type === 'wide' ? 0.45 : 0.2)) {
+            if (r() < (d.shooter ? (a.type === 'wide' ? 0.7 : a.type === 'mid' ? 0.5 : 0.35) : a.type === 'wide' ? 0.45 : a.type === 'mid' ? 0.3 : 0.2)) {
               w.stats.intercepts++;
               if (w.userDefending) w.stats.dIntercepts++;
               say(w, 'INTERCEPTED!', 'bad');
@@ -837,7 +838,7 @@
           const close = hyp(t.x - b.x, t.y - b.y) < 3 && free(t);
           let near = 0;
           for (const d of w.D) if (free(d) && hyp(d.x - t.x, d.y - t.y) < 1.2) near = 1;
-          const pErr = (a.type === 'wide' ? 0.03 : 0.01) + Math.min(0.04, a.press * 0.02) + near * 0.03 + w.fatigue * 0.02;
+          const pErr = (a.type === 'wide' ? 0.03 : a.type === 'mid' ? 0.018 : 0.01) + Math.min(0.04, a.press * 0.02) + near * 0.03 + w.fatigue * 0.02;
           if (!close || r() < pErr) {
             w.stats.knockOns++;
             say(w, close ? 'KNOCK-ON! Spilled under pressure.' : 'Pass goes to ground — knock-on.', 'bad');

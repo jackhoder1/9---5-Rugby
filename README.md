@@ -21,11 +21,11 @@ Best in landscape. Pick **Thinking time → Chess** on the title screen to freez
 
 | | |
 |---|---|
-| **Q / A** | Pass left — pop / wide |
+| **Q / A / Z** | Pass left — pop / mid / wide |
 | **W** or **Space** | Run |
-| **E / D** | Pass right — pop / wide |
-| **Z / X** | Pick & go left / right (at a ruck) |
-| **C / V** | Kick pass left / right |
+| **E / D / C** | Pass right — pop / mid / wide |
+| **1 / 2** | Pick & go left / right (at a ruck) |
+| **3 / 4** | Kick pass left / right |
 | **G** grubber · **B** box kick · **F** 50-22 · **R** drop goal · **T** kick to touch · **M** mark |
 | **Shift/J** burst · **O** offload · **K** kick · **H** chip | |
 | **S** | Set play: run a playbook move, or drag players to draw their runs |

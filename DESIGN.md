@@ -27,11 +27,11 @@ You play **both ways**: you call the attack when you have the ball and the defen
 
 | Button | Keys | Available when |
 |---|---|---|
-| Pass Left — Pop / Wide | Q / A | A team-mate is level or behind on that side. Pop = nearest man (≤9m). Wide = the man in the most space (7–26m) |
+| Pass Left — Pop / Mid / Wide | Q / A / Z | A team-mate is level or behind on that side. Pop = nearest man (≤9m). Mid = first receiver, usually the 10 or nearest back (5–15m). Wide = long pass to the man in the most space (12–27m) |
 | Run | W / Space | You have the ball. The carrier picks the biggest gap in front of him |
-| Pass Right — Pop / Wide | E / D | As above |
-| Pick & Go — Left / Right | Z / X | At a ruck only. A forward picks and goes round the guard |
-| Kick Pass — Left / Right | C / V | A back has the ball and a winger is 13m+ wide on that side |
+| Pass Right — Pop / Mid / Wide | E / D / C | As above |
+| Pick & Go — Left / Right | 1 / 2 | At a ruck only. A forward picks and goes round the guard |
+| Kick Pass — Left / Right | 3 / 4 | A back has the ball and a winger is 13m+ wide on that side |
 | Grubber | G | A back with 6m+ to the line |
 | Box Kick | B | The 9 at the base of a ruck or set piece |
 | 50-22 | F | Ball in your own half |
