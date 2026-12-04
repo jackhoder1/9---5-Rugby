@@ -89,6 +89,7 @@ for (const [name, bot] of Object.entries(bots)) {
           sinceDecision = 0;
         }
         if (m.w.userDefending && m.w.pending) sinceDecision = 0;
+        if (m.w.userDefending && name === 'smart' && !m.w.dcall.tackle) Sim.defCall(m.w, 't_chop');
         if (m.w.userDefending && r() < 0.01) { const od = Sim.defOptions(m.w); const ks = Object.keys(od).filter((k) => od[k]); if (ks.length) Sim.defCall(m.w, pick(r, ks)); }
         Match.update(m, dt);
         sinceDecision += dt;

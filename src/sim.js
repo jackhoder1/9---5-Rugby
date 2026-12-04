@@ -169,17 +169,20 @@
     const front = avail.filter((p) => !bfPlayers.includes(p));
     // count attackers each side
     let aOpen = 0, aBlind = 0;
-    for (const a of w.A) { if (a.bound || a.ground > 0 || a.id === w.halfback) continue; if ((a.y - ry) * d >= 0) aOpen++; else aBlind++; }
+    for (const a of w.A) { if (a.bound || a.lock || a.ground > 0 || a.id === w.halfback) continue; if ((a.y - ry) * d >= 0) aOpen++; else aBlind++; }
     const nF = front.length;
     let nBlind = Math.round((nF * aBlind) / Math.max(1, aOpen + aBlind));
     nBlind = clamp(nBlind, shortW > 7 ? 2 : 1, Math.max(1, nF - 3));
+    // set piece: the packs guard the scrum/lineout, so the backs match their backs man for man
+    if (opts.sp) nBlind = clamp(aBlind, shortW > 7 ? 1 : 0, Math.max(0, nF - 3));
     if (w.userDefending && w.dcall.shift) nBlind = clamp(nBlind + (w.dcall.shift === d ? -2 : 2), 1, Math.max(1, nF - 3));
     const nOpen = nF - nBlind;
     const slots = [];
     const side = (s, n, W) => {
       const far = Math.max(3, W - 5);
+      const first = opts.sp ? Math.min(5, far) : 1.5;
       for (let k = 0; k < n; k++) {
-        let off = n === 1 ? 1.5 : 1.5 + (far - 1.5) * Math.pow(k / (n - 1), 1.35);
+        let off = n === 1 ? first : first + (far - first) * Math.pow(k / (n - 1), opts.sp ? 1.0 : 1.35);
         off = Math.min(off, 1.5 + k * 11);
         slots.push({ x: Lx + 0.4 + (w.opp.sys === 'drift' ? 0.12 * k : 0), y: clamp(ry + s * off, 1, 69), k, s });
       }
@@ -190,7 +193,7 @@
     front.sort((a, b) => a.y - b.y);
     front.forEach((p, i) => {
       const s = slots[i];
-      p.role = s.k === 0 ? 'guard' : 'line';
+      p.role = s.k === 0 && !opts.sp ? 'guard' : 'line';
       p.slotX = s.x; p.slotY = s.y; p.slotK = s.k; p.slotS = s.s;
       p.shooter = false;
     });
@@ -222,7 +225,7 @@
   }
 
   function redoDefence(w) {
-    if (w.ruck || w.sp) defenceShape(w, w.Lx, w.refY, w.dir);
+    if (w.ruck || w.sp) defenceShape(w, w.Lx, w.refY, w.dir, w.sp ? { bf: 1, sp: true } : {});
   }
 
   function aiAttack(w) {
@@ -380,9 +383,26 @@
       kickChasers = w.D.filter((p) => free(p)).sort((a, b) => hyp(a.x - L.x, a.y - L.y) - hyp(b.x - L.x, b.y - L.y)).slice(0, 2);
     }
     let bfIdx = 0;
+    const C = w.userDefending ? w.ctrl : null;
     for (const p of w.D) {
       if (p.bound || p.lock) continue;
       if (p.ground > 0) continue;
+      // the defender YOU control (hold Space + arrows)
+      if (C && p.id === C.id && (C.fwd || C.lat)) {
+        const b = w.ball;
+        if (C.fwd > 0 && b.state === 'air' && b.air.kind === 'pass' && w.players[b.air.target].team === 'A') {
+          const tg = w.players[b.air.target];
+          if (!p.shoot || p.shoot.target !== tg.id) { p.shoot = { target: tg.id, until: w.t + 1.5, good: true, at: w.t }; p.shooter = true; say(w, '#' + p.num + ' shoots up on the pass!', 'good'); }
+          const ip = intercept(p, tg); moveTo(p, ip[0], ip[1] + C.lat * 2, 1.08, true);
+        } else if (C.fwd > 0 && h && h.team === 'A' && !inRuck) {
+          const ip = intercept(p, h); moveTo(p, ip[0], ip[1] + C.lat * 1.5, 1.08, true); // drive at the carrier
+        } else {
+          let tx = p.x - C.fwd * (C.fwd > 0 ? 6 : 4);
+          if (inRuck) tx = Math.max(tx, w.Lx + 0.3); // can't cross the offside line until the ball is out
+          moveTo(p, tx, p.y + C.lat * 6, C.fwd > 0 ? 1.05 : C.fwd < 0 ? 0.65 : 0.95, true);
+        }
+        continue;
+      }
       if (p.role === 'toRuck' && w.ruck) { moveTo(p, w.ruck.x + 0.6, w.ruck.y, 1); continue; }
       // one-time calls
       if (p.shoot && p.shoot.until > w.t) {
@@ -412,7 +432,7 @@
       }
       if (inRuck) {
         // hold the wall at the offside line; fold round the back, never through
-        let tx = p.slotX, ty = p.slotY;
+        let tx = p.slotX, ty = clamp(p.slotY + (p.role !== 'bf' ? w.lineShift || 0 : 0), 2, 68);
         const r = w.ruck || w.sp;
         if (r && p.role !== 'bf') {
           const cross = sgn(p.y - r.y) !== sgn(p.slotY - r.y) && Math.abs(p.y - r.y) < 9 && Math.abs(p.slotY - r.y) > 0.5;
@@ -435,7 +455,7 @@
         continue;
       }
       // drift: slide with the ball, but the touchline is an extra defender — never past it
-      let sy = clamp(p.slotY + (f.y - w.refY) * sys.driftK, 3, 67);
+      let sy = clamp(p.slotY + (f.y - w.refY) * sys.driftK + (w.lineShift || 0), 3, 67);
       let lx = lineX;
       const outSide = sgn(p.slotY - w.refY) === sgn(f.y - w.refY) || Math.abs(f.y - w.refY) < 2;
       if (sys.edgeRush && p.slotK >= 3 && outSide) lx -= sys.edgeRush;
@@ -1088,7 +1108,11 @@
     let tk = null, td = 1.5;
     for (const d of w.D) { if (!free(d) || d.retreat) continue; const dd = hyp(d.x - h.x, d.y - h.y); if (dd < td) { td = dd; tk = d; } }
     if (!tk) return;
-    const tt = w.userDefending ? w.dcall.tackle || 'none' : 'std';
+    let tt = w.userDefending ? w.dcall.tackle || 'none' : 'std';
+    if (w.userDefending && w.ctrl && w.ctrl.fwd) {
+      tt = w.ctrl.fwd > 0 ? 'smash' : 'chop';
+      say(w, w.ctrl.fwd > 0 ? 'DRIVING TACKLE!' : 'Safe tackle — wrap and hold.', 'neutral');
+    }
     if (w.userDefending && w.dpending && w.dpending.kind === 'dtackle') w.dpending = null; // tackle type is sticky
     const hv = hyp(h.vx, h.vy);
     const chasing = tk.x < h.x - 0.3;
@@ -1097,7 +1121,7 @@
     let p = w.opp.tackle + 0.06 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (hv > 6.5 ? 0.05 : 0) - (chasing ? 0.25 : 0) - (!h.fwd && tk.fwd ? 0.06 : 0);
     if (c && c.pick) p += 0.08;
     if (c && c.burstUntil > w.t) p -= h.fwd ? 0.08 : 0.15;
-    if (w.userDefending) p = 0.84 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (chasing ? 0.25 : 0) - (c && c.burstUntil > w.t ? 0.12 : 0) + ({ chop: 0.06, smash: -0.07, choke: -0.03, jackal: 0, none: -0.14 }[tt] || 0)
+    if (w.userDefending) p = 0.87 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (chasing ? 0.25 : 0) - (c && c.burstUntil > w.t ? 0.12 : 0) + ({ chop: 0.06, smash: -0.07, choke: -0.03, jackal: 0, none: -0.14 }[tt] || 0)
       + ({ passive: 0.03, balanced: 0, aggressive: -0.04 }[w.dcall.aggr] || 0)
       + (tk.shoot && tk.shoot.target === h.id && tk.shoot.good ? 0.12 : 0);
     if (w.userDefending && tt === 'none') say(w, 'No tackle call — caught flat-footed!', 'bad');
@@ -1409,6 +1433,8 @@
   function step(w, dt) {
     if (w.mode === 'stopped' || w.mode === 'idle') return;
     w.t += dt;
+    const lt = w.userDefending && w.ctrl ? w.ctrl.lat * 7 : 0;
+    w.lineShift = (w.lineShift || 0) + clamp(lt - (w.lineShift || 0), -7 * dt, 7 * dt);
     aiAttack(w);
     aiDefence(w);
     integrate(w, dt);
@@ -1514,7 +1540,7 @@
     place(byNum(w.D, 2), x + 1.5, at(3));
     dfw.forEach((p, i) => { place(p, x + 0.6, at(5.5 + i * 1.4)); p.lock = 'lineout'; });
     byNum(w.D, 2).lock = 'lineout';
-    defenceShape(w, x + 10, at(13), d, { bf: 1 });
+    defenceShape(w, x + 10, at(13), d, { bf: 1, sp: true });
     w.D.forEach((p) => { if (!p.lock) place(p, p.slotX, p.slotY); });
     w.sp = { type: 'lineout', x, y: at(13), touchY, inn };
     w.mode = 'set';
@@ -1571,7 +1597,7 @@
     w.A.forEach((p) => { if (!p.fwd && p !== nine) place(p, Math.min(p.slotX, x - 5.5), p.slotY); });
     place(byNum(w.D, 9), x + 1, y + d * 2.2); // their 9 tracks the ball on the open side
     byNum(w.D, 9).lock = 'scrum';
-    defenceShape(w, x + 5, y, d, { bf: 1 });
+    defenceShape(w, x + 5, y, d, { bf: 1, sp: true });
     w.D.forEach((p) => { if (!p.lock) place(p, p.slotX, p.slotY); });
     w.sp = { type: 'scrum', x, y };
     w.mode = 'set';
@@ -1625,8 +1651,17 @@
     w.ball.x = x; w.ball.y = y;
   }
 
+  function pickControl(w, keep) {
+    const k = keep != null ? w.players[keep] : null;
+    if (k && k.team === 'D' && k.ground <= 0 && !k.bound && !k.lock) return k.id;
+    const f = focusPoint(w);
+    let best = null, bd = 1e9;
+    for (const p of w.D) { if (p.ground > 0 || p.bound || p.lock || p.retreat) continue; const d = hyp(p.x - f.x, p.y - f.y); if (d < bd) { bd = d; best = p; } }
+    return best ? best.id : null;
+  }
+
   return {
-    goalProbSpot, bestBack, setupGoalKick, moveGoalKick,
+    goalProbSpot, pickControl, bestBack, setupGoalKick, moveGoalKick,
     createWorld, step, options, act, aimSpot, kickRange, defOptions, applyPlay, setRuns, previewPlay, defCall,
     setupRuck, setupCatch, setupTap, setupLineout, lineoutThrow, setupScrum, scrumBall,
     goalProb, convProb, makeRng, holder, DEF_SYSTEMS,

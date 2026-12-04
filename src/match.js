@@ -268,6 +268,29 @@
       if (has('pass' + S + '_pop')) return go('pass' + S + '_pop');
       return go('run');
     }
+    // In space? Keep running — don't throw the ball back to men behind you.
+    let front = 1e9;
+    for (const d of w.D) if (d.ground <= 0 && !d.bound && d.x > h.x - 1 && Math.abs(d.y - h.y) < 12) front = Math.min(front, Math.hypot(d.x - h.x, d.y - h.y));
+    const broke = (w.carrier && w.carrier.broke) || k === 'break';
+    if (broke || front > 9) {
+      if (front < 3.5) {
+        // about to be caught: give it to a support runner who is in more space
+        let best = null, bs = 5;
+        for (const q of w.A) {
+          if (q === h || q.ground > 0 || q.bound || q.x > h.x + 0.4 || Math.hypot(q.x - h.x, q.y - h.y) > 10) continue;
+          let md = 1e9; for (const d of w.D) if (d.ground <= 0) md = Math.min(md, Math.hypot(d.x - q.x, d.y - q.y));
+          if (md > bs) { bs = md; best = q; }
+        }
+        if (best) {
+          const side = best.y < h.y ? 'L' : 'R', lat = Math.abs(best.y - h.y);
+          const id = 'pass' + side + (lat <= 9.5 ? '_pop' : '_mid');
+          if (has(id)) return go(id);
+        }
+        if (has('offload')) return go('offload');
+      }
+      if (front < 7 && has('burst') && r() < 0.25 + 0.5 * m.str) return go('burst'); // better sides have more gas
+      return go('run');
+    }
     if (k === 'gather' && h.x < 22) return go(r() < 0.7 ? 'kick' : 'run');
     if (k === 'gather' && h.x < 45 && r() < 0.45) return go('kick');
     if (toLine < 18 && r() < 0.08 && has('grubber')) return go('grubber');

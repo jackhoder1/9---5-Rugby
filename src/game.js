@@ -54,6 +54,8 @@
   // Defence focus: hold SPACE (or the FOCUS button) to slow the game; drains a bar that refills
   const FOCUS_DRAIN = 28, FOCUS_REGEN = 7; // per real second (full bar ≈ 3.6s of focus, ≈ 14s to refill)
   let focus = 100, focusHeld = false;
+  const arrows = { up: false, down: false, left: false, right: false };
+  let ctrlId = null;
   const focusing = () => focusHeld && focus > 0 && DEF() && !M.panel && !M.next;
   let drawRuns = {};       // id -> [[x,y]]
   let drag = null;
@@ -378,19 +380,43 @@
     if (DEF()) {
       // hold SPACE to focus; one-time calls on 1-4 so no cursor is needed while holding
       if (k === ' ') { e.preventDefault(); if (!e.repeat) focusHeld = true; return; }
+      const ak = { arrowup: 'up', arrowdown: 'down', arrowleft: 'left', arrowright: 'right' }[k];
+      if (ak) { e.preventDefault(); arrows[ak] = true; return; }
       if (DKEYS[k]) { e.preventDefault(); press(DKEYS[k]); }
       return;
     }
     if (KEYS[k]) { e.preventDefault(); press(KEYS[k]); }
   });
 
-  window.addEventListener('keyup', (e) => { if (e.key === ' ') focusHeld = false; });
-  window.addEventListener('blur', () => { focusHeld = false; });
+  window.addEventListener('keyup', (e) => {
+    if (e.key === ' ') focusHeld = false;
+    const ak = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
+    if (ak) arrows[ak] = false;
+  });
+  window.addEventListener('blur', () => { focusHeld = false; for (const a in arrows) arrows[a] = false; });
   // touch / mouse: press and hold the FOCUS box
   const fb = $('focusBox');
   fb.addEventListener('pointerdown', (e) => { e.preventDefault(); focusHeld = true; fb.setPointerCapture(e.pointerId); });
   fb.addEventListener('pointerup', () => { focusHeld = false; });
   fb.addEventListener('pointercancel', () => { focusHeld = false; });
+
+  function drawCtrl(w, ppm) {
+    const C = w.ctrl; if (!C || !w.userDefending) return;
+    const p = w.players[C.id]; if (!p) return;
+    const [x, y] = S(p.x, p.y);
+    g.strokeStyle = '#6fe3ff'; g.lineWidth = 3;
+    g.beginPath(); g.arc(x, y, 16, 0, Math.PI * 2); g.stroke();
+    g.font = '11px "Press Start 2P", monospace'; g.textAlign = 'center';
+    const tag = C.fwd > 0 ? (w.ball.state === 'air' && w.ball.air.kind === 'pass' ? 'SHOOT UP' : 'DRIVE') : C.fwd < 0 ? 'SAFE' : C.lat ? 'SHIFT' : 'YOU';
+    g.fillStyle = '#000'; g.fillText(tag, x + 1, y - 23); g.fillStyle = '#6fe3ff'; g.fillText(tag, x, y - 24);
+    g.font = '9px "Press Start 2P", monospace'; g.fillStyle = 'rgba(111,227,255,0.85)';
+    g.fillText('↑ DRIVE  ↓ SAFE  ←→ SHIFT LINE', x, y + 32);
+    g.textAlign = 'start';
+    if (Math.abs(w.lineShift || 0) > 0.5) {
+      const [sx0, sy0] = S(w.Lx, 35 + w.lineShift * 2);
+      void sx0; void sy0;
+    }
+  }
 
   // ---------- goal kicking ----------
   let kickT0 = 0, flightT0 = 0, meterPos = 0, flightTarget = null;
@@ -501,8 +527,13 @@
       const w = M.w;
       let target = 1;
       if (aiming && !Sim.options(w).kick.ok) aiming = false;
-      if (focusing()) { focus = Math.max(0, focus - FOCUS_DRAIN * rdt); if (focus <= 0) { focusHeld = false; flash('OUT OF FOCUS', 'bad'); } }
-      else focus = Math.min(100, focus + FOCUS_REGEN * rdt * (M.next || M.panel ? 2 : 1));
+      if (focusing()) {
+        focus = Math.max(0, focus - FOCUS_DRAIN * rdt);
+        if (focus <= 0) { focusHeld = false; flash('OUT OF FOCUS', 'bad'); }
+        ctrlId = Sim.pickControl(w, ctrlId);
+        // ↑ = towards the attack (drive), ↓ = back off; ← = your left (up the screen), → = your right
+        w.ctrl = ctrlId == null ? null : { id: ctrlId, fwd: (arrows.up ? 1 : 0) - (arrows.down ? 1 : 0), lat: (arrows.right ? 1 : 0) - (arrows.left ? 1 : 0) };
+      } else { w.ctrl = null; ctrlId = null; focus = Math.min(100, focus + FOCUS_REGEN * rdt * (M.next || M.panel ? 2 : 1)); }
       if (M.panel || M.next || bookOpen || aiming) target = 0;
       else if (w.userDefending) target = focusing() ? (settings.think === 0 ? 0.08 : 0.22) : 1; // defence: you choose when to slow it
       else if (w.pending && !w.userDefending) { target = settings.think; if (w.pending.kind === 'contact') scale = Math.min(scale, 0.2); } // the hit is close: brake hard
@@ -553,13 +584,14 @@
     drawPreview(w);
     drawAim(w);
     drawKick(w);
+    drawCtrl(w, ppm);
     if (slow > 0.02) {
       g.fillStyle = 'rgba(0,0,0,' + (0.1 * slow).toFixed(3) + ')';
       for (let yy = 0; yy < VH; yy += 4) g.fillRect(0, yy, VW, 1);
       const grd = g.createRadialGradient(VW / 2, VH / 2, VH * 0.35, VW / 2, VH / 2, VW * 0.7);
       grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,' + (0.45 * slow).toFixed(3) + ')');
       g.fillStyle = grd; g.fillRect(0, 0, VW, VH);
-      const txt = w.userDefending ? (focusing() ? 'FOCUS — ONE-TIME CALLS LIVE' : '') : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : 'YOUR CALL') : '';
+      const txt = w.userDefending ? (focusing() ? 'FOCUS — ARROWS CONTROL YOUR MAN · 1-4 CALLS' : '') : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : 'YOUR CALL') : '';
       if (txt && !M.panel) {
         g.font = '14px "Press Start 2P", monospace'; g.fillStyle = COL.gold; g.textAlign = 'right';
         g.fillText((settings.think === 0 ? '' : 'SLOW-MO · ') + txt, VW - 16, 30); g.textAlign = 'start';

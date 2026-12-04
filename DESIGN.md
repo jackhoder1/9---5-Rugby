@@ -97,7 +97,15 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 | Charge Down | 3 | Nearest defender charges their 9. After the ball is available: if they kick inside 1.2s, 55% charge-down. **Too early** (ball still in the ruck): 45% offside penalty |
 | Call Mark | 4 | While their kick is in the air: a clean catch inside your 22 = free kick |
 
-**Defence runs at full speed. You choose when it slows.** Hold **Space** (or press and hold the FOCUS box) to **focus**: the game drops to 22% speed (8% in Chess mode) while your focus bar drains. A full bar is about 3.6 seconds of focus, and it refills over about 14 seconds (twice as fast while the ball is dead). **One-time calls only work while you're focused.** Strategy calls and tackle type can be changed at any time. No automatic pauses on defence. If you don't choose a tackle before contact, your man is **caught flat-footed**: −14% tackle success. Defensive decisions use a light slow-mo (35% speed; 15% in Chess mode, 50% in Slow-mo) so defence stays fast. Their lineouts let you choose where to contest, guided by a "hooker eyeing" tell that is right 65% of the time; contesting the right zone cuts their win rate by about a third. At their scrums you choose shove or hold.
+**Defence runs at full speed. You choose when it slows.** Hold **Space** to **focus**: the game drops to 22% speed (8% in Chess mode) while your focus bar drains (about 3.6s for a full bar; it refills over about 14s, twice as fast while the ball is dead). While focused you **control the defender nearest the ball with the arrow keys**:
+
+| Key | Movement | Effect |
+|---|---|---|
+| ↑ | Drives at the ball carrier on an interception line (he can't cross the offside line until the ball is out) | **Driving tackle**: in testing about half his tackles were dominant, but 30% were missed. If the ball is in the air, he **shoots up** on the receiver instead: bigger intercept zone and a chance of a man-and-ball hit |
+| ↓ | Backs off | **Safe tackle**: 17% missed, few dominant hits |
+| ← / → | Slides to his left / right (up / down the screen) | **The whole line shifts with him**, up to 7m |
+
+While focused, 1–4 fire the one-time calls. Strategy calls and tackle type can be changed any time.
 
 "Their attack: Simulated" on the title screen brings back the one-line summaries if you only want to attack.
 
@@ -158,6 +166,8 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
   - Penalties in front: 97% from 22m, 70% from 40m, 47% from 50m.
 - **Strike meter:** a marker sweeps across a gold sweet spot (faster for longer kicks). Your chance is multiplied by 1.15 for a perfect strike, down to 0.25 at the edge of the meter.
 - Opposition conversions use the same model from their best spot.
+
+**Set-piece defence:** at scrums and lineouts the packs guard the set piece, so the defending backs don't stand as ruck guards. They spread across and match the attacking backs man for man, winger on winger.
 
 ## 3. The laws the game uses
 
