@@ -66,20 +66,25 @@ While you think, the world keeps creeping at about 4% speed in Slow-mo crawl mod
 - **Playbook**: Crash Ball 12, 10 Loop, Switch 13, Miss 12, Out the Back, Blindside Wrap. **Hovering** a play previews its runner lines (blue) and pass chain (gold) on the pitch; click to select, Enter or double-click to run. Run it and the passes happen automatically; the last receiver gets your next decision.
 - **Draw it up**: drag any blue player to draw his run. The runs start the moment the ball leaves the base, and then you choose the pass or kick yourself. **Save to playbook** stores the drawn play in your browser, relative to the ruck and the open side, so it works anywhere on the pitch.
 
+### Continuous play and kick offside
+
+- **Turnovers in open play don't stop the game.** A caught kick, an interception, a loose-ball scoop or a jackal steal flips possession on the spot and play carries on, with everyone where they were. The game only resets when the ball is dead: try, touch, knock-on scrum, penalty, held up, "use it".
+- **Offside at kicks (Law 10).** When anyone kicks, team-mates in front of the kicker are offside. They back off and can't chase, contest or pick up the ball until the kicker or an onside team-mate runs past them. Only players who were behind the kicker chase. A kick pass can only go to a team-mate level with or behind the kicker.
+
 ### Defence mode (you defend)
 
 When they have the ball, the bar switches to defensive calls. Their attack is run by an AI that reads overlaps (attackers vs defenders on each side), picks and goes near the line, and kicks from deep. The view is mirrored so **your try line is always on the left**.
 
 | Call | Keys | Effect |
 |---|---|---|
-| Line: Rush / Drift / Hold | Q / W / E | Commits your call at each of their rucks. **Rush** 5.6 m/s, edges shoot up. **Drift** 3.0 m/s, slides with the ball on the inside shoulder. **Hold** 1.8 m/s, stays connected and gives up ground for safety |
+| Line: Rush / Drift / Hold | Q / W / E | Your system until you change it. **Rush** 5.6 m/s, edges shoot up. **Drift** 3.0 m/s, slides with the ball on the inside shoulder. **Hold** 1.8 m/s, stays connected and gives up ground for safety |
 | Ruck: Compete / Fan out | A / S | Compete sends a jackal (up to 6m away): 36% steal if he beats their support, but 14% of failed contests are penalised for hands in the ruck. Fan out puts everyone in the line |
 | Shift ↑ / ↓ | Z / X | Move two defenders' worth of numbers to that side of the ruck |
 | 1 deep / 2 deep | C / V | Override the backfield (default: 2 in your half, 1 in theirs, 0 near your line) |
 | Shooter | F | Your second-last defender jumps the passing lane: 70% intercept on a wide pass that goes near him, but he leaves a hole if they hold the ball |
 | Tackle: Chop / Smash / Choke / Jackal | 1–4 | Asked as their carrier closes (<6m). **Chop** +6% success, half the dominance. **Smash** −7% success, ≥35% dominant, 6% high-tackle penalty. **Choke** −3%, then 22–32% held up = turnover scrum. **Jackal** sets up a +22% steal at the next ruck |
 
-Defensive decision points: each of their rucks or set pieces (**line call**), and each carry about to reach your line (**tackle call**). If you don't choose a tackle before contact, your man is **caught flat-footed**: −14% tackle success. Defensive decisions use a light slow-mo (35% speed; 15% in Chess mode, 50% in Slow-mo) so defence stays fast. Their lineouts let you choose where to contest, guided by a "hooker eyeing" tell that is right 65% of the time; contesting the right zone cuts their win rate by about a third. At their scrums you choose shove or hold.
+**Calls are sticky.** Your line call and tackle type stay set until you change them, so defence runs at full speed with no stop at every ruck. The game only slows (to 50% speed) if a carrier reaches your line and you have never picked a tackle type. If you don't choose a tackle before contact, your man is **caught flat-footed**: −14% tackle success. Defensive decisions use a light slow-mo (35% speed; 15% in Chess mode, 50% in Slow-mo) so defence stays fast. Their lineouts let you choose where to contest, guided by a "hooker eyeing" tell that is right 65% of the time; contesting the right zone cuts their win rate by about a third. At their scrums you choose shove or hold.
 
 "Their attack: Simulated" on the title screen brings back the one-line summaries if you only want to attack.
 

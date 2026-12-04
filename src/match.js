@@ -41,11 +41,14 @@
   function update(m, dt) {
     if (m.over || m.panel || m.next) return;
     const w = m.w;
+    w.allowSwap = m.live;
+    const wasDef = w.userDefending, swaps = w.swaps || 0;
     if (w.userDefending && w.pending && w.mode !== 'stopped') {
-      if (w.aiAt == null) w.aiAt = w.t + ((w.pending.kind === 'ruck' || w.pending.kind === 'set') ? 0.35 + m.r() * 0.6 : 0.12 + m.r() * 0.25);
+      if (w.aiAt == null) w.aiAt = w.t + ((w.pending.kind === 'ruck' || w.pending.kind === 'set') ? 0.2 + m.r() * 0.3 : 0.05 + m.r() * 0.12);
       if (w.t >= w.aiAt) { w.aiAt = null; oppDecide(m); }
     } else w.aiAt = null;
     Sim.step(w, dt);
+    if ((w.swaps || 0) !== swaps) { w.aiAt = null; if (!wasDef && w.userDefending) m.stats.turnovers++; }
     if (w.mode !== 'stopped') m.clock += dt * m.factor;
     w.clockRed = m.clock >= halfEnd(m) && (m.half === 1 || m.score.us >= m.score.them);
     m.stats.maxPhases = Math.max(m.stats.maxPhases, w.phase);

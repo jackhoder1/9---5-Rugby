@@ -115,12 +115,12 @@
     if (w.mode !== 'idle' && w.userDefending) {
       const D = w.dcall;
       h += chip('r', 'YOU ARE', 'DEFENDING');
-      h += chip(w.dpending && w.dpending.kind === 'druck' ? 'y' : '', 'LINE', Sim.DEF_SYSTEMS[D.sys].name);
+      h += chip('y', 'LINE', Sim.DEF_SYSTEMS[D.sys].name);
       h += chip(D.compete ? 'y' : '', 'RUCK', D.compete ? 'COMPETE' : 'FAN OUT');
       h += chip('', 'DEEP', D.bf || 'AUTO');
       if (D.shift) h += chip('', 'SHIFT', D.shift < 0 ? '↑' : '↓');
       if (D.shoot) h += chip('y', 'SHOOTER', 'ON');
-      if (D.tackle) h += chip('y', 'NEXT TACKLE', D.tackle.toUpperCase());
+      h += chip(D.tackle ? 'y' : 'r', 'TACKLE', D.tackle ? D.tackle.toUpperCase() : 'NOT SET');
       h += chip('', 'THEIR PHASE', w.phase);
       h += chip('', 'TACKLES', w.stats.dTackles + ' MADE / ' + w.stats.dMissed + ' MISSED');
       const off = w.A.filter((p) => p.ground <= 0 && w.ruck && p.x > w.ruck.x + 1).length;
@@ -366,7 +366,7 @@
       let target = 1;
       if (aiming && !Sim.options(w).kick.ok) aiming = false;
       if (M.panel || M.next || bookOpen || aiming) target = 0;
-      else if (w.dpending) target = settings.think === 0 ? 0.15 : settings.think < 0.1 ? 0.35 : 0.5; // defence: light slow-mo
+      else if (w.dpending) target = settings.think === 0 ? 0.3 : settings.think < 0.1 ? 0.5 : 0.65; // defence: light slow-mo, first tackle call only
       else if (w.pending && !w.userDefending) target = settings.think;
       // ease into slow-mo, snap back out quickly once you have chosen
       const k = target < scale ? 1 - Math.exp(-rdt * 9) : 1 - Math.exp(-rdt * 6);

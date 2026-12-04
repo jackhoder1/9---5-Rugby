@@ -245,6 +245,7 @@
         continue;
       }
       if (p.run && !p.run.active) { moveTo(p, p.x, p.y, 0.2); continue; }
+      if (p.kOff) { moveTo(p, p.x - 4, p.y, 0.35); continue; } // offside from the kick: retreat, don't play
       if (p.role === 'toRuck' && w.ruck) {
         const s = p.bindSpot; moveTo(p, s[0], s[1], 1);
         continue;
@@ -443,7 +444,7 @@
     if (jack) { jack.p.role = 'toRuck'; ruck.jackalCand = jack.p.id; }
     ruck.jackalBonus = w.jackalNext ? 0.22 : 0;
     w.jackalNext = false;
-    if (w.userDefending) { w.stats.dRucks++; w.dpending = { kind: 'druck', t: w.t }; }
+    if (w.userDefending) w.stats.dRucks++;
     // offside defenders (on the attack's side of the ruck) must retreat
     const Lx = x + 1.0;
     w.D.forEach((p) => { if (p.role !== 'toRuck' && p.x < Lx - 1.0) p.retreat = true; });
@@ -470,7 +471,7 @@
       if (r() < pJ) {
         if (w.userDefending) w.stats.dTurnovers++;
         say(w, 'JACKAL! Their 7 is over the ball before your support arrives.', 'bad');
-        return stopPlay(w, r() < 0.5 ? { type: 'penalty_them', x: R.x, y: R.y, why: 'holding on — isolated' } : { type: 'turnover', x: R.x, y: R.y, why: 'Turned over at the ruck' });
+        return stopPlay(w, r() < 0.5 ? { type: 'penalty_them', x: R.x, y: R.y, why: 'holding on — isolated' } : { type: 'turnover', x: R.x, y: R.y, why: 'Turned over at the ruck', live: true, holder: R.jackal });
       }
       R.jackal = null; R.slowed = true;
       if (w.userDefending && w.dcall.compete && r() < 0.14) {
@@ -572,7 +573,7 @@
     for (const p of w.A) {
       if (p === h || !free(p)) continue;
       const lat = (p.y - h.y) * side;
-      if (lat > 13 && lat > bl && hyp(p.x - h.x, p.y - h.y) < 48) { bl = lat; best = p; }
+      if (lat > 13 && lat > bl && p.x <= h.x + 0.3 && hyp(p.x - h.x, p.y - h.y) < 48) { bl = lat; best = p; }
     }
     return best;
   }
@@ -752,15 +753,26 @@
     w.ball.air.checked = new Set();
   }
 
+  // Law 10: team-mates in front of the kicker are offside until an onside player runs past them.
+  function markKickOffside(w, h) {
+    for (const p of w.A) p.kOff = p !== h && p.x > h.x + 0.3;
+  }
+  function kickOnside(w) {
+    let front = -1e9;
+    for (const p of w.A) if (!p.kOff && p.ground <= 0) front = Math.max(front, p.x);
+    for (const p of w.A) if (p.kOff && p.x < front) p.kOff = false;
+  }
+
   function kick(w, h, kind, to, dur, apex, target) {
+    markKickOffside(w, h);
     w.ball.state = 'air';
     w.ball.air = { kind, from: { x: h.x, y: h.y }, to: { x: to.x, y: to.y }, t0: w.t, dur, apex, kicker: h.id, kickerX: h.x, target: target ? target.id : null };
     w.ball.holder = -1;
     w.carrier = null;
     // chasers
     w.A.forEach((p) => { if (p.role === 'chase') p.role = ''; });
-    const chasers = w.A.filter((p) => free(p) && p !== h).sort((a, b) => hyp(a.x - to.x, a.y - to.y) - hyp(b.x - to.x, b.y - to.y)).slice(0, kind === 'box' ? 3 : 2);
-    if (target && !chasers.includes(target)) chasers.push(target);
+    const chasers = w.A.filter((p) => free(p) && p !== h && !p.kOff).sort((a, b) => hyp(a.x - to.x, a.y - to.y) - hyp(b.x - to.x, b.y - to.y)).slice(0, kind === 'box' ? 3 : 2);
+    if (target && !chasers.includes(target) && !target.kOff) chasers.push(target);
     if (kind === 'chip') { h.vx = Math.max(h.vx, 5); }
     chasers.forEach((p) => (p.role = 'chase'));
     w.chaseTo = { x: Math.min(to.x, 104), y: clamp(to.y, 1, 69) };
@@ -775,6 +787,7 @@
     if (names[kind]) say(w, names[kind], 'neutral');
   }
   function grubber(w, h) {
+    markKickOffside(w, h);
     w.ball.state = 'loose'; w.ball.holder = -1;
     w.ball.x = h.x + 0.8; w.ball.y = h.y; w.ball.h = 0;
     w.ball.vx = 12 + w.rng() * 3; w.ball.vy = (w.rng() - 0.5) * 3;
@@ -782,7 +795,8 @@
     w.ball.looseT = w.t; w.ball.ignore = h.id; w.ball.ignoreUntil = w.t + 0.6;
     w.carrier = null;
     w.A.forEach((p) => { if (p.role === 'chase') p.role = ''; });
-    w.A.filter((p) => free(p) && p !== h).sort((a, b) => hyp(a.x - h.x - 10, a.y - h.y) - hyp(b.x - h.x - 10, b.y - h.y)).slice(0, 3).forEach((p) => (p.role = 'chase'));
+    h.role = 'chase';
+    w.A.filter((p) => free(p) && p !== h && !p.kOff).sort((a, b) => hyp(a.x - h.x - 10, a.y - h.y) - hyp(b.x - h.x - 10, b.y - h.y)).slice(0, 2).forEach((p) => (p.role = 'chase'));
     w.chaseTo = { x: h.x + 15, y: h.y };
     say(w, 'Grubber through the line!', 'neutral');
   }
@@ -812,7 +826,8 @@
               w.stats.intercepts++;
               if (w.userDefending) w.stats.dIntercepts++;
               say(w, 'INTERCEPTED!', 'bad');
-              return stopPlay(w, { type: 'turnover', x: b.x, y: b.y, bonus: 0.35, why: 'Intercept' });
+              d.x = b.x; d.y = b.y;
+              return stopPlay(w, { type: 'turnover', x: b.x, y: b.y, bonus: 0.35, why: 'Intercept', live: true, holder: d.id });
             }
           }
         }
@@ -865,6 +880,7 @@
       for (const p of w.players) {
         if (!free(p)) continue;
         if (b.ignore === p.id && w.t < b.ignoreUntil) continue;
+        if (p.team === 'A' && p.kOff) continue;
         const dd = hyp(p.x - b.x, p.y - b.y);
         if (dd < bd) { bd = dd; best = p; }
       }
@@ -876,11 +892,11 @@
           w.A.forEach((p) => { if (p.role === 'chase') p.role = ''; });
           w.carrier = { id: best.id, mode: 'hold', startX: best.x };
           w.pending = { kind: 'gather', t: w.t };
-          say(w, 'Regathered by your #' + best.num + '!', 'good');
+          say(w, (w.userDefending ? 'They regather — #' : 'Regathered by your #') + best.num + '!', w.userDefending ? 'bad' : 'good');
         } else {
           if (b.x >= 100) { say(w, 'They touch it down. Goal-line drop-out.', 'neutral'); return stopPlay(w, { type: 'dropout' }); }
           say(w, 'Their #' + best.num + ' scoops up the loose ball.', 'bad');
-          return stopPlay(w, { type: 'turnover', x: b.x, y: b.y, why: 'Loose ball' });
+          return stopPlay(w, { type: 'turnover', x: b.x, y: b.y, why: 'Loose ball', live: true, holder: best.id });
         }
       }
     }
@@ -910,7 +926,7 @@
     }
     // contestable kicks: box / kick pass
     let ours = null, od = 2.2, theirs = null, td = 2.2;
-    for (const p of w.A) if (free(p)) { const dd = hyp(p.x - L.x, p.y - L.y); if (dd < od) { od = dd; ours = p; } }
+    for (const p of w.A) if (free(p) && !p.kOff) { const dd = hyp(p.x - L.x, p.y - L.y); if (dd < od) { od = dd; ours = p; } }
     for (const p of w.D) if (free(p)) { const dd = hyp(p.x - L.x, p.y - L.y); if (dd < td) { td = dd; theirs = p; } }
     let winner = null;
     if (ours && theirs) winner = r() < (a.kind === 'kpass' ? 0.5 : a.kind === 'chip' ? 0.5 : 0.42) ? ours : theirs;
@@ -934,7 +950,8 @@
     } else {
       if (L.x >= 100) { say(w, 'They claim it in-goal. Goal-line drop-out.', 'neutral'); return stopPlay(w, { type: 'dropout' }); }
       say(w, 'Their #' + winner.num + ' takes the high ball.', 'bad');
-      return stopPlay(w, { type: 'turnover', x: L.x, y: L.y, why: 'Kick claimed', kicked: true });
+      winner.x = L.x; winner.y = L.y;
+      return stopPlay(w, { type: 'turnover', x: L.x, y: L.y, why: 'Kick claimed', kicked: true, live: true, holder: winner.id });
     }
   }
 
@@ -974,7 +991,7 @@
     }
     // tackle
     // your defence: decide the tackle as the carrier arrives
-    if (w.userDefending && c && !c.tackleAsked && !w.dpending) {
+    if (w.userDefending && c && !c.tackleAsked && !w.dpending && !w.dcall.tackle) {
       let nd = 1e9;
       for (const d of w.D) if (free(d) && !d.retreat) nd = Math.min(nd, hyp(d.x - h.x, d.y - h.y));
       if (nd < 6) { c.tackleAsked = true; w.dpending = { kind: 'dtackle', t: w.t }; }
@@ -983,7 +1000,7 @@
     for (const d of w.D) { if (!free(d) || d.retreat) continue; const dd = hyp(d.x - h.x, d.y - h.y); if (dd < td) { td = dd; tk = d; } }
     if (!tk) return;
     const tt = w.userDefending ? w.dcall.tackle || 'none' : 'std';
-    if (w.userDefending) { w.dcall.tackle = null; if (w.dpending && w.dpending.kind === 'dtackle') w.dpending = null; }
+    if (w.userDefending && w.dpending && w.dpending.kind === 'dtackle') w.dpending = null; // tackle type is sticky
     const hv = hyp(h.vx, h.vy);
     const chasing = tk.x < h.x - 0.3;
     let helpers = 0;
@@ -1188,7 +1205,40 @@
       say(w, 'Back for the penalty — ' + a.why + '.', 'good');
       s = { type: 'penalty_us', x: a.x, y: a.y, why: a.why };
     } else if (s.type === 'try') w.advantage = null;
+    // a turnover in open play is NOT a stoppage: possession just changes hands
+    if (s.type === 'turnover' && s.live && w.allowSwap && s.holder != null) return swapPossession(w, s.holder, s.why);
     w.mode = 'stopped'; w.stop = s; w.pending = null; w.carrier = null; w.script = null;
+  }
+
+  // Flip the world so the team that just won the ball becomes the attacking side
+  // (the sim always has the attack going towards +x). Positions are mirrored, so
+  // nothing jumps on screen — the renderer mirrors the other way.
+  function swapPossession(w, holderId, why) {
+    const newHolder = w.players[holderId];
+    for (const p of w.players) {
+      p.x = 100 - p.x; p.vx = -p.vx; p.tx = 100 - p.tx;
+      p.team = p.team === 'A' ? 'D' : 'A';
+      p.bound = false; p.lock = null; p.run = null; p.retreat = false; p.kOff = false; p.shooter = false;
+      if (p.role === 'chase' || p.role === 'toRuck') p.role = '';
+      if (p.ground > 1.2) p.ground = 0.6;
+    }
+    const t = w.A; w.A = w.D; w.D = t;
+    w.userDefending = !w.userDefending;
+    w.swaps = (w.swaps || 0) + 1;
+    w.mode = 'play'; w.ruck = null; w.sp = null; w.maul = null; w.script = null; w.queuedRuns = null;
+    w.chaseTo = null; w.spTimer = null; w.advantage = null; w.dpending = null; w.queued = null; w.jackalNext = false;
+    w.phase = 0;
+    newHolder.ground = 0;
+    w.ball.state = 'held'; w.ball.holder = newHolder.id; w.ball.x = newHolder.x; w.ball.y = newHolder.y; w.ball.h = 0;
+    w.carrier = { id: newHolder.id, mode: 'hold', startX: newHolder.x };
+    w.pending = { kind: 'gather', t: w.t };
+    const d = openDirAt(newHolder.y);
+    w.halfback = (byNum(w.A, 9) || newHolder).id;
+    attackShape(w, newHolder.x + 6, newHolder.y, d);
+    defenceShape(w, newHolder.x + 9, newHolder.y, d, { bf: 1 });
+    w.tPlay = w.t;
+    w.opp.sys = w.rng() < (w.opp.tackle > 0.82 ? 0.6 : 0.3) ? 'rush' : 'drift';
+    say(w, w.userDefending ? 'Turnover (' + (why || '').toLowerCase() + ') — they counter. DEFEND!' : 'TURNOVER — your ball! Play on.', w.userDefending ? 'bad' : 'good');
   }
 
   // ---------- step ----------
@@ -1207,6 +1257,7 @@
     if (w.mode === 'stopped') return;
     contact(w, dt);
     runScript(w);
+    if (w.ball.state === 'held' || w.mode === 'ruck') { for (const p of w.A) p.kOff = false; } else kickOnside(w);
     if (w.advantage && w.t - w.advantage.t > 5) { w.advantage = null; say(w, 'Advantage over.', 'neutral'); }
   }
 
@@ -1297,7 +1348,6 @@
     defenceShape(w, x + 10, at(13), d, { bf: 1 });
     w.D.forEach((p) => { if (!p.lock) place(p, p.slotX, p.slotY); });
     w.sp = { type: 'lineout', x, y: at(13), touchY, inn };
-    if (w.userDefending) w.dpending = { kind: 'druck', t: w.t };
     w.mode = 'set';
     w.ball.state = 'held'; w.ball.holder = byNum(w.A, 2).id;
     w.attRef = { x: x - 1, y: at(13) };
@@ -1355,7 +1405,6 @@
     defenceShape(w, x + 5, y, d, { bf: 1 });
     w.D.forEach((p) => { if (!p.lock) place(p, p.slotX, p.slotY); });
     w.sp = { type: 'scrum', x, y };
-    if (w.userDefending) w.dpending = { kind: 'druck', t: w.t };
     w.mode = 'set';
     w.ball.state = 'ruck'; w.ball.x = x - 0.3; w.ball.y = y; w.ball.holder = -1;
     w.attRef = { x: x - 1, y };
