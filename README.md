@@ -22,7 +22,8 @@ Best in landscape. Pick **Thinking time → Chess** on the title screen to freez
 | | |
 |---|---|
 | **Q / A / Z** | Pass left — pop / mid / wide |
-| **W** or **Space** | Run |
+| **W** or **Space** | Run — slows again just before contact so you can pass, offload or step |
+| **X** | Run to contact — straight into the tackle for a secure ruck, no pause |
 | **E / D / C** | Pass right — pop / mid / wide |
 | **1 / 2** | Pick & go left / right (at a ruck) |
 | **3 / 4** | Kick pass left / right |

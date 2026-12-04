@@ -49,7 +49,7 @@
         <p><b>Buttons never move.</b> Faded = not on right now.</p>
         <ul>
           <li><b>PASS LEFT / RIGHT</b> — <i>Pop</i> to the nearest man, <i>Mid</i> to your first receiver (usually the 10), or <i>Wide</i> long to the man in the most space. Left is up the screen, right is down.</li>
-          <li><b>RUN</b> — carrier picks the best gap in front of him.</li>
+          <li><b>RUN</b> — carrier goes for the best gap, and the game slows again just before he's hit so you can still pass, offload, burst or take it in. <b>TO CONTACT</b> — straight and low into the tackle to set a secure ruck (half the jackal threat, a little extra ground), no pause.</li>
           <li><b>PICK &amp; GO</b> — a forward picks from the ruck and goes round the guard.</li>
           <li><b>KICK PASS</b> to the wing, <b>GRUBBER</b> through, <b>BOX KICK</b> (9 only), <b>50-22</b> (from your half), <b>DROP GOAL</b>, <b>KICK TO TOUCH</b> (in your 22, or to end the half).</li>
           <li><b>BURST</b> (step and accelerate) and <b>OFFLOAD</b> (free the ball in the tackle) — and you can press any pass or kick while your carrier is running, at full speed. Press a button while a pass is in the air to <b>queue</b> the receiver's move.</li>
@@ -58,7 +58,7 @@
         </ul>
         <p><b>DEFENCE.</b> When they have the ball, the bar switches. At each of their rucks make the <b>line call</b>: <i>Rush</i> (line flies up — beat by kicks in behind), <i>Drift</i> (slide on the inside shoulder), or <i>Hold</i>. Set <b>Compete</b> to send a jackal, <b>Shift</b> numbers to one side, choose <b>1 or 2 deep</b>, or send a <b>Shooter</b> to jump the passing lane. As their carrier arrives, pick the <b>tackle</b>: <i>Chop</i> (safe), <i>Smash</i> (dominant, risk of a high-tackle penalty), <i>Choke</i> (hold him up for a turnover scrum), <i>Jackal</i> (win the next ruck). No call in time and he's caught flat-footed — much more likely to miss.</p>
         <p><b>Timing still matters a little:</b> quick ball catches defenders offside or out of the line; slow ball lets them fold and set. Sit too long at a ruck and the ref calls "use it".</p>
-        <p>Keys: <b>Q/A/Z</b> pass left pop/mid/wide · <b>W</b> or <b>Space</b> run · <b>E/D/C</b> pass right pop/mid/wide · <b>Shift/J</b> burst · <b>O</b> offload · <b>1/2</b> pick &amp; go · <b>3/4</b> kick pass · <b>K</b> kick · <b>H</b> chip · <b>G</b> grubber · <b>B</b> box · <b>F</b> 50-22 · <b>R</b> drop goal · <b>T</b> touch · <b>M</b> mark · <b>S</b> set play · <b>P</b> pause</p>
+        <p>Keys: <b>Q/A/Z</b> pass left pop/mid/wide · <b>W</b> or <b>Space</b> run · <b>X</b> run to contact · <b>E/D/C</b> pass right pop/mid/wide · <b>Shift/J</b> burst · <b>O</b> offload · <b>1/2</b> pick &amp; go · <b>3/4</b> kick pass · <b>K</b> kick · <b>H</b> chip · <b>G</b> grubber · <b>B</b> box · <b>F</b> 50-22 · <b>R</b> drop goal · <b>T</b> touch · <b>M</b> mark · <b>S</b> set play · <b>P</b> pause</p>
       </div>
       <button class="big" id="btnBack">BACK</button>
     </section>
@@ -111,7 +111,10 @@
           <div class="gl">PASS LEFT ↑</div>
           <button data-id="passL_pop">POP<kbd>Q</kbd></button><button data-id="passL_mid">MID<kbd>A</kbd></button><button data-id="passL_wide">WIDE<kbd>Z</kbd></button>
         </div>
-        <div class="grp"><button class="solo big2" data-id="run">RUN<kbd>W</kbd></button></div>
+        <div class="grp split">
+          <div class="gl">CARRY</div>
+          <button class="big2" data-id="run">RUN<kbd>W</kbd></button><button data-id="contact">TO CONTACT<kbd>X</kbd></button>
+        </div>
         <div class="grp split3">
           <div class="gl">PASS RIGHT ↓</div>
           <button data-id="passR_pop">POP<kbd>E</kbd></button><button data-id="passR_mid">MID<kbd>D</kbd></button><button data-id="passR_wide">WIDE<kbd>C</kbd></button>

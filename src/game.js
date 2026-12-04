@@ -13,9 +13,9 @@
     us: '#3d7bff', usDark: '#122a73', them: '#e5483b', themDark: '#6e140d',
     gold: '#ffd23f', ball: '#c47a2c',
   };
-  const KEYS = { q: 'passL_pop', a: 'passL_mid', z: 'passL_wide', w: 'run', ' ': 'run', e: 'passR_pop', d: 'passR_mid', c: 'passR_wide', 1: 'pick_L', 2: 'pick_R', 3: 'kpass_L', 4: 'kpass_R', g: 'grubber', b: 'box', f: 'k5022', r: 'drop', t: 'touch', m: 'mark', s: 'set', k: 'kick', h: 'chip', j: 'burst', shift: 'burst', o: 'offload' };
+  const KEYS = { q: 'passL_pop', a: 'passL_mid', z: 'passL_wide', w: 'run', ' ': 'run', e: 'passR_pop', d: 'passR_mid', c: 'passR_wide', 1: 'pick_L', 2: 'pick_R', 3: 'kpass_L', 4: 'kpass_R', x: 'contact', g: 'grubber', b: 'box', f: 'k5022', r: 'drop', t: 'touch', m: 'mark', s: 'set', k: 'kick', h: 'chip', j: 'burst', shift: 'burst', o: 'offload' };
   const DKEYS = { q: 'd_rush', w: 'd_drift', e: 'd_hold', a: 'd_compete', s: 'd_fan', z: 'd_up', x: 'd_down', c: 'd_bf1', v: 'd_bf2', f: 'd_shoot', 1: 't_chop', 2: 't_smash', 3: 't_choke', 4: 't_jackal' };
-  const QUEUEABLE = ['passL_pop', 'passL_mid', 'passL_wide', 'run', 'passR_pop', 'passR_mid', 'passR_wide', 'burst', 'offload', 'kick', 'chip', 'grubber', 'kpass_L', 'kpass_R'];
+  const QUEUEABLE = ['passL_pop', 'passL_mid', 'passL_wide', 'run', 'contact', 'passR_pop', 'passR_mid', 'passR_wide', 'burst', 'offload', 'kick', 'chip', 'grubber', 'kpass_L', 'kpass_R'];
   const DEF = () => !!(M && M.w.userDefending);
 
   // ---------- settings / screens ----------
@@ -367,7 +367,7 @@
       if (aiming && !Sim.options(w).kick.ok) aiming = false;
       if (M.panel || M.next || bookOpen || aiming) target = 0;
       else if (w.dpending) target = settings.think === 0 ? 0.3 : settings.think < 0.1 ? 0.5 : 0.65; // defence: light slow-mo, first tackle call only
-      else if (w.pending && !w.userDefending) target = settings.think;
+      else if (w.pending && !w.userDefending) { target = settings.think; if (w.pending.kind === 'contact') scale = Math.min(scale, 0.2); } // the hit is close: brake hard
       // ease into slow-mo, snap back out quickly once you have chosen
       const k = target < scale ? 1 - Math.exp(-rdt * 9) : 1 - Math.exp(-rdt * 6);
       scale = lerp(scale, target, k);
@@ -419,7 +419,7 @@
       const grd = g.createRadialGradient(VW / 2, VH / 2, VH * 0.35, VW / 2, VH / 2, VW * 0.7);
       grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,' + (0.45 * slow).toFixed(3) + ')');
       g.fillStyle = grd; g.fillRect(0, 0, VW, VH);
-      const txt = w.dpending ? (w.dpending.kind === 'druck' ? 'LINE CALL' : 'TACKLE CALL') : w.pending && !w.userDefending ? 'YOUR CALL' : '';
+      const txt = w.dpending ? (w.dpending.kind === 'druck' ? 'LINE CALL' : 'TACKLE CALL') : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : 'YOUR CALL') : '';
       if (txt && !M.panel) {
         g.font = '14px "Press Start 2P", monospace'; g.fillStyle = COL.gold; g.textAlign = 'right';
         g.fillText((settings.think === 0 ? '' : 'SLOW-MO · ') + txt, VW - 16, 30); g.textAlign = 'start';

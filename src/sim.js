@@ -278,7 +278,7 @@
     // pick a lane: biggest gap in the wall ahead
     if (w.t >= (c.laneT || 0)) {
       c.laneT = w.t + 0.25;
-      const span = c.burstUntil > w.t ? (h.fwd ? 5 : 9) : h.fwd ? 3 : 6;
+      const span = c.mode === 'contact' ? 1 : c.burstUntil > w.t ? (h.fwd ? 5 : 9) : h.fwd ? 3 : 6;
       let best = h.y, bs = -1e9;
       for (let k = -span; k <= span; k += 1) {
         const ly = h.y + k;
@@ -431,7 +431,8 @@
       nine = w.A.filter((p) => p !== carrier && free(p)).sort((a, b) => hyp(a.x - x, a.y - y) - hyp(b.x - x, b.y - y))[0];
     }
     w.halfback = nine.id;
-    const ruck = { x, y, t0: w.t, carrier: carrier.id, att: [], def: [], dominant, availAt: null, available: false, jackal: null, jackalT: 0, base: [x - 1.1, y - d * 0.3], dir: d };
+    const ruck = { x, y, t0: w.t, carrier: carrier.id, att: [], def: [], dominant, availAt: null, available: false, jackal: null, jackalT: 0, base: [x - 1.1, y - d * 0.3], dir: d, secure: !!w.securedCarry };
+    w.securedCarry = false;
     w.ruck = ruck;
     // attack support: two nearest free attackers (not the halfback)
     const sup = w.A.filter((p) => p !== carrier && p.id !== nine.id && free(p))
@@ -467,7 +468,7 @@
     }
     // jackal: on the ball before your support arrives
     if (R.jackal != null && !R.att.length && w.t - R.jackalT > 1.2) {
-      const pJ = (w.userDefending ? 0.36 : w.opp.jackal) + (R.jackalBonus || 0);
+      const pJ = ((w.userDefending ? 0.36 : w.opp.jackal) + (R.jackalBonus || 0)) * (R.secure ? 0.5 : 1);
       if (r() < pJ) {
         if (w.userDefending) w.stats.dTurnovers++;
         say(w, 'JACKAL! Their 7 is over the ball before your support arrives.', 'bad');
@@ -583,7 +584,7 @@
     const h = holder(w), pend = w.pending;
     const o = {};
     const no = { ok: false };
-    ['passL_pop', 'passL_mid', 'passL_wide', 'run', 'passR_pop', 'passR_mid', 'passR_wide', 'burst', 'offload', 'pick_L', 'pick_R', 'kpass_L', 'kpass_R', 'chip', 'grubber', 'kick', 'box', 'k5022', 'drop', 'touch', 'set'].forEach((k) => (o[k] = no));
+    ['passL_pop', 'passL_mid', 'passL_wide', 'run', 'contact', 'passR_pop', 'passR_mid', 'passR_wide', 'burst', 'offload', 'pick_L', 'pick_R', 'kpass_L', 'kpass_R', 'chip', 'grubber', 'kick', 'box', 'k5022', 'drop', 'touch', 'set'].forEach((k) => (o[k] = no));
     if (!h || w.mode === 'stopped') return o;
     // live: your carrier is already running — you can still act at full speed
     const live = !pend && h.team === 'A' && w.mode === 'play' && w.carrier && w.carrier.id === h.id;
@@ -595,6 +596,7 @@
       if (t) o[k] = { ok: true, kind: 'pass', to: { x: t.x, y: t.y }, who: t.num };
     }
     o.run = { ok: true, kind: 'run', to: { x: h.x + 8, y: h.y } };
+    o.contact = { ok: true, kind: 'run', to: { x: h.x + 5, y: h.y } };
     if (!atBase && !(c && c.burstUsed)) o.burst = { ok: true, kind: 'run', to: { x: h.x + 10, y: h.y } };
     if (!atBase && !(c && c.offload)) o.offload = { ok: true, kind: 'run', to: { x: h.x + 4, y: h.y } };
     if (pend && pend.kind === 'ruck' && w.ruck) {
@@ -692,6 +694,10 @@
         say(w, '#' + h.num + ' hits the gas — step and burst!', 'neutral');
         break;
       }
+      case 'contact':
+        if (w.carrier && w.carrier.id === h.id) { w.carrier.mode = 'contact'; w.carrier.laneT = 0; }
+        else w.carrier = { id: h.id, mode: 'contact', startX: h.x };
+        break;
       case 'offload': {
         if (!w.carrier || w.carrier.id !== h.id) w.carrier = { id: h.id, mode: 'run', startX: h.x };
         w.carrier.mode = 'run'; w.carrier.offload = true;
@@ -990,6 +996,17 @@
       for (const d of w.D) if (free(d)) near = Math.min(near, hyp(d.x - h.x, d.y - h.y));
       if (near < 7) { c.breakAsked = true; c.mode = 'run'; w.pending = { kind: 'break', t: w.t }; }
     }
+    // RUN (not run-to-contact): slow-mo just before the hit so you can still pass, offload, step or take it in
+    if (!w.userDefending && c && c.mode === 'run' && !c.pick && !c.preAsked && !w.pending) {
+      let nd = 1e9;
+      for (const d of w.D) {
+        if (!free(d) || d.retreat) continue;
+        const dd = hyp(d.x - h.x, d.y - h.y);
+        const closing = (d.x - h.x) * (h.vx - d.vx) + (d.y - h.y) * (h.vy - d.vy) > 0 || d.x > h.x;
+        if (closing) nd = Math.min(nd, dd);
+      }
+      if (nd < 4.5) { c.preAsked = true; w.pending = { kind: 'contact', t: w.t }; }
+    }
     // tackle
     // your defence: decide the tackle as the carrier arrives
     if (w.userDefending && c && !c.tackleAsked && !w.dpending && !w.dcall.tackle) {
@@ -1057,12 +1074,14 @@
         return stopPlay(w, { type: 'try', y: clamp(h.y, 1, 69) });
       }
       if (c && c.broke && hyp(h.vx, h.vy) > 4 && !h.fwd) w.stats.offloads += 0;
-      startRuck(w, nx, h.y, h, dominant);
+      w.securedCarry = !!(c && c.mode === 'contact');
+      startRuck(w, c && c.mode === 'contact' ? nx + 0.3 : nx, h.y, h, dominant);
     } else {
       tk.ground = 1.1;
       tk.vx *= 0.2; tk.vy *= 0.2;
       h.vx *= 0.85; h.vy *= 0.85;
       w.stats.tacklesBeaten++;
+      if (c) c.preAsked = false; // next defender: ask again
       if (w.userDefending) { w.stats.dMissed++; if (c) c.tackleAsked = false; }
       say(w, '#' + h.num + ' beats the tackle!', 'good');
     }

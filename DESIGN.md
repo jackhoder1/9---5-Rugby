@@ -28,7 +28,8 @@ You play **both ways**: you call the attack when you have the ball and the defen
 | Button | Keys | Available when |
 |---|---|---|
 | Pass Left — Pop / Mid / Wide | Q / A / Z | A team-mate is level or behind on that side. Pop = nearest man (≤9m). Mid = first receiver, usually the 10 or nearest back (5–15m). Wide = long pass to the man in the most space (12–27m) |
-| Run | W / Space | You have the ball. The carrier picks the biggest gap in front of him |
+| Run | W / Space | You have the ball. The carrier picks the biggest gap in front of him. Just before a defender reaches him (~4.5m), the game slows again: pass, offload, burst, run to contact, or keep running. If he beats the tackle, you're asked again at the next defender |
+| Run to Contact | X | Straight and low into the nearest defender, no pause. Secure ruck: jackal steal chance halved, +0.3m in the tackle |
 | Pass Right — Pop / Mid / Wide | E / D / C | As above |
 | Pick & Go — Left / Right | 1 / 2 | At a ruck only. A forward picks and goes round the guard |
 | Kick Pass — Left / Right | 3 / 4 | A back has the ball and a winger is 13m+ wide on that side |
@@ -57,6 +58,7 @@ The game slows when:
 1. **The ball is available at a ruck** and your 9 (or an acting half-back) is at the base.
 2. **A player catches a pass** (except passes inside a called play).
 3. **A line break** is on and a cover defender is closing in.
+3b. **Just before contact** after you chose Run (not Run to Contact).
 4. **You regather** a kick or loose ball, or field a kick-off or kick return.
 
 While you think, the world keeps creeping at about 4% speed in Slow-mo crawl mode, or stops completely in Chess mode. A tackler 5m away needs about 15 real seconds to arrive in crawl mode, so there is a little pressure but not a reflex test.

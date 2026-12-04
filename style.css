@@ -104,7 +104,7 @@ button { font-family: var(--font); cursor: pointer; }
 #playDesc { flex: 1; }
 
 /* fixed button bar */
-#bar, #dbar { display: grid; grid-template-columns: repeat(11, 1fr); gap: 6px; padding: 8px; background: var(--panel); border-top: 3px solid var(--line); }
+#bar, #dbar { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; padding: 8px; background: var(--panel); border-top: 3px solid var(--line); }
 .grp { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .grp.split { flex-direction: row; flex-wrap: wrap; grid-column: span 2; }
 .grp.split3 { flex-direction: row; flex-wrap: wrap; grid-column: span 3; }
