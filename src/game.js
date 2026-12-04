@@ -13,7 +13,7 @@
     us: '#3d7bff', usDark: '#122a73', them: '#e5483b', themDark: '#6e140d',
     gold: '#ffd23f', ball: '#c47a2c',
   };
-  const KEYS = { q: 'passL_pop', a: 'passL_mid', z: 'passL_wide', w: 'run', ' ': 'run', e: 'passR_pop', d: 'passR_mid', c: 'passR_wide', 1: 'pick_L', 2: 'pick_R', 3: 'kpass_L', 4: 'kpass_R', x: 'contact', g: 'grubber', b: 'box', f: 'k5022', r: 'drop', t: 'touch', m: 'mark', s: 'set', k: 'kick', h: 'chip', j: 'burst', shift: 'burst', o: 'offload' };
+  const KEYS = { q: 'passL_pop', a: 'passL_mid', z: 'passL_wide', w: 'run', e: 'passR_pop', d: 'passR_mid', c: 'passR_wide', 1: 'pick_L', 2: 'pick_R', 3: 'kpass_L', 4: 'kpass_R', x: 'contact', g: 'grubber', b: 'box', f: 'k5022', r: 'drop', t: 'touch', m: 'mark', s: 'set', k: 'kick', h: 'chip', j: 'burst', shift: 'burst', o: 'offload' };
   const DKEYS = { q: 'd_passive', w: 'd_balanced', e: 'd_aggressive', a: 'd_compete', s: 'd_fan', c: 'd_bf1', v: 'd_bf2', };
   const QUEUEABLE = ['passL_pop', 'passL_mid', 'passL_wide', 'run', 'contact', 'passR_pop', 'passR_mid', 'passR_wide', 'burst', 'offload', 'kick', 'chip', 'grubber', 'kpass_L', 'kpass_R'];
   const DEF = () => !!(M && M.w.userDefending);
@@ -83,7 +83,7 @@
   let aiming = false, aimPt = null; // Kick: aim with the cursor
   // Defence GAS: the bar is your defence's energy (M.w.gas.us, run by the sim). Every metre, tackle and ruck
   // costs some; hold SPACE (or the bar) for INTENSITY = faster legs, burns it fast. It comes back slowly.
-  let focusHeld = false;
+  let focusHeld = false, ffHeld = false; // ffHeld: Space held on attack = wait at full speed
   const gasUs = () => (M && M.w && M.w.gas ? M.w.gas.us : 100);
   const arrows = { up: false, down: false, left: false, right: false };
   // Space on defence: every press is a tap (big hit / ruck mash); held past HOLD_MS it becomes intensity
@@ -492,15 +492,17 @@
       if (DKEYS[k]) { e.preventDefault(); press(DKEYS[k]); }
       return;
     }
+    // SPACE on attack: hold to play on at full speed while your men get back into shape; let go to make the call
+    if (k === ' ') { e.preventDefault(); ffHeld = true; return; }
     if (KEYS[k]) { e.preventDefault(); press(KEYS[k]); }
   });
 
   window.addEventListener('keyup', (e) => {
-    if (e.key === ' ') { focusHeld = false; spaceDown = false; }
+    if (e.key === ' ') { focusHeld = false; spaceDown = false; ffHeld = false; }
     const ak = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
     if (ak) arrows[ak] = false;
   });
-  window.addEventListener('blur', () => { focusHeld = false; spaceDown = false; for (const a in arrows) arrows[a] = false; });
+  window.addEventListener('blur', () => { focusHeld = false; spaceDown = false; ffHeld = false; for (const a in arrows) arrows[a] = false; });
   // touch / mouse: press and hold the INTENSITY box
   const fb = $('focusBox');
   fb.addEventListener('pointerdown', (e) => { e.preventDefault(); spaceDown = true; spaceAt = performance.now(); spaceTap(); fb.setPointerCapture(e.pointerId); });
@@ -672,6 +674,7 @@
       if (focusHeld && gasUs() <= 0) { focusHeld = false; flash('OUT OF GAS', 'bad'); }
       if (M.panel || M.next || bookOpen || aiming) target = 0;
       else if (w.userDefending) target = 1; // defence always runs at full speed
+      else if (w.pending && !w.userDefending && ffHeld && w.pending.kind !== 'contact') target = 1; // holding: let them reset
       else if (w.pending && !w.userDefending) { target = settings.think; if (w.pending.kind === 'contact') scale = Math.min(scale, 0.2); } // the hit is close: brake hard
       // ease into slow-mo, snap back out quickly once you have chosen
       const k = target < scale ? 1 - Math.exp(-rdt * 9) : 1 - Math.exp(-rdt * 6);
@@ -721,16 +724,16 @@
     drawAim(w);
     drawKick(w);
     drawCtrl(w);
-    if (slow > 0.02) {
+    if (slow > 0.02 || (ffHeld && w.pending && !w.userDefending)) {
       g.fillStyle = 'rgba(0,0,0,' + (0.1 * slow).toFixed(3) + ')';
       for (let yy = 0; yy < VH; yy += 4) g.fillRect(0, yy, VW, 1);
       const grd = g.createRadialGradient(VW / 2, VH / 2, VH * 0.35, VW / 2, VH / 2, VW * 0.7);
       grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,' + (0.45 * slow).toFixed(3) + ')');
       g.fillStyle = grd; g.fillRect(0, 0, VW, VH);
-      const txt = w.userDefending ? '' : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : 'YOUR CALL') : '';
+      const txt = w.userDefending ? '' : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : ffHeld ? '▶▶ RESETTING — LET GO OF SPACE TO CALL IT' : 'YOUR CALL') : '';
       if (txt && !M.panel) {
         g.font = '14px "Press Start 2P", monospace'; g.fillStyle = COL.gold; g.textAlign = 'right';
-        g.fillText((settings.think === 0 ? '' : 'SLOW-MO · ') + txt, VW - 16, 30); g.textAlign = 'start';
+        g.fillText((settings.think === 0 || ffHeld ? '' : 'SLOW-MO · ') + txt, VW - 16, 30); g.textAlign = 'start';
       }
     }
   }
