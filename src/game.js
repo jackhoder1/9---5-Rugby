@@ -407,10 +407,10 @@
     g.strokeStyle = '#6fe3ff'; g.lineWidth = 3;
     g.beginPath(); g.arc(x, y, 16, 0, Math.PI * 2); g.stroke();
     g.font = '11px "Press Start 2P", monospace'; g.textAlign = 'center';
-    const tag = C.fwd > 0 ? (w.ball.state === 'air' && w.ball.air.kind === 'pass' ? 'SHOOT UP' : 'DRIVE') : C.fwd < 0 ? 'SAFE' : C.lat ? 'SHIFT' : 'YOU';
+    const tag = (C.fwd > 0 ? (w.ball.state === 'air' && w.ball.air.kind === 'pass' ? 'SHOOT UP' : 'DRIVE') : C.fwd < 0 ? 'SAFE' : C.lat ? 'SHIFT' : 'YOU') + (w.focusing ? ' ★' : '');
     g.fillStyle = '#000'; g.fillText(tag, x + 1, y - 23); g.fillStyle = '#6fe3ff'; g.fillText(tag, x, y - 24);
     g.font = '9px "Press Start 2P", monospace'; g.fillStyle = 'rgba(111,227,255,0.85)';
-    g.fillText('→ DRIVE  ← SAFE  ↑↓ SHIFT LINE', x, y + 32);
+    g.fillText('→ DRIVE  ← SAFE  ↑↓ SHIFT  ·  SPACE = FOCUS', x, y + 32);
     g.textAlign = 'start';
     if (Math.abs(w.lineShift || 0) > 0.5) {
       const [sx0, sy0] = S(w.Lx, 35 + w.lineShift * 2);
@@ -527,14 +527,18 @@
       const w = M.w;
       let target = 1;
       if (aiming && !Sim.options(w).kick.ok) aiming = false;
-      if (focusing()) {
+      // on defence you always control the defender nearest the ball with the arrows (screen directions:
+      // the attack comes from the right, so → = drive at them, ← = back off, ↑/↓ = slide, line shifts with you)
+      if (w.userDefending) {
+        ctrlId = Sim.pickControl(w, ctrlId);
+        w.ctrl = ctrlId == null ? null : { id: ctrlId, fwd: (arrows.right ? 1 : 0) - (arrows.left ? 1 : 0), lat: (arrows.down ? 1 : 0) - (arrows.up ? 1 : 0) };
+      } else { w.ctrl = null; ctrlId = null; }
+      // focus (hold Space) is an edge: slow-mo, 1-4 calls, and your man reads it better
+      w.focusing = focusing();
+      if (w.focusing) {
         focus = Math.max(0, focus - FOCUS_DRAIN * rdt);
         if (focus <= 0) { focusHeld = false; flash('OUT OF FOCUS', 'bad'); }
-        ctrlId = Sim.pickControl(w, ctrlId);
-        // screen directions: the attack comes from the right, so → = drive at them, ← = back off,
-        // ↑ / ↓ = slide up / down the screen (the whole line shifts with you)
-        w.ctrl = ctrlId == null ? null : { id: ctrlId, fwd: (arrows.right ? 1 : 0) - (arrows.left ? 1 : 0), lat: (arrows.down ? 1 : 0) - (arrows.up ? 1 : 0) };
-      } else { w.ctrl = null; ctrlId = null; focus = Math.min(100, focus + FOCUS_REGEN * rdt * (M.next || M.panel ? 2 : 1)); }
+      } else focus = Math.min(100, focus + FOCUS_REGEN * rdt * (M.next || M.panel ? 2 : 1));
       if (M.panel || M.next || bookOpen || aiming) target = 0;
       else if (w.userDefending) target = focusing() ? (settings.think === 0 ? 0.08 : 0.22) : 1; // defence: you choose when to slow it
       else if (w.pending && !w.userDefending) { target = settings.think; if (w.pending.kind === 'contact') scale = Math.min(scale, 0.2); } // the hit is close: brake hard
@@ -592,7 +596,7 @@
       const grd = g.createRadialGradient(VW / 2, VH / 2, VH * 0.35, VW / 2, VH / 2, VW * 0.7);
       grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,' + (0.45 * slow).toFixed(3) + ')');
       g.fillStyle = grd; g.fillRect(0, 0, VW, VH);
-      const txt = w.userDefending ? (focusing() ? 'FOCUS — ARROWS CONTROL YOUR MAN · 1-4 CALLS' : '') : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : 'YOUR CALL') : '';
+      const txt = w.userDefending ? (focusing() ? 'FOCUS ★ — SHARPER TACKLES · 1-4 CALLS' : '') : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : 'YOUR CALL') : '';
       if (txt && !M.panel) {
         g.font = '14px "Press Start 2P", monospace'; g.fillStyle = COL.gold; g.textAlign = 'right';
         g.fillText((settings.think === 0 ? '' : 'SLOW-MO · ') + txt, VW - 16, 30); g.textAlign = 'start';

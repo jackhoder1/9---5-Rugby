@@ -395,7 +395,7 @@
           if (!p.shoot || p.shoot.target !== tg.id) { p.shoot = { target: tg.id, until: w.t + 1.5, good: true, at: w.t }; p.shooter = true; say(w, '#' + p.num + ' shoots up on the pass!', 'good'); }
           const ip = intercept(p, tg); moveTo(p, ip[0], ip[1] + C.lat * 2, 1.08, true);
         } else if (C.fwd > 0 && h && h.team === 'A' && !inRuck) {
-          const ip = intercept(p, h); moveTo(p, ip[0], ip[1] + C.lat * 1.5, 1.08, true); // drive at the carrier
+          const ip = intercept(p, h); moveTo(p, ip[0], ip[1] + C.lat * 1.5, w.focusing ? 1.14 : 1.08, true); // drive at the carrier
         } else {
           let tx = p.x - C.fwd * (C.fwd > 0 ? 6 : 4);
           if (inRuck) tx = Math.max(tx, w.Lx + 0.3); // can't cross the offside line until the ball is out
@@ -1124,6 +1124,7 @@
     if (w.userDefending) p = 0.87 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (chasing ? 0.25 : 0) - (c && c.burstUntil > w.t ? 0.12 : 0) + ({ chop: 0.06, smash: -0.07, choke: -0.03, jackal: 0, none: -0.14 }[tt] || 0)
       + ({ passive: 0.03, balanced: 0, aggressive: -0.04 }[w.dcall.aggr] || 0)
       + (tk.shoot && tk.shoot.target === h.id && tk.shoot.good ? 0.12 : 0);
+    if (w.userDefending && w.focusing) p += 0.07; // focus: you read the carry
     if (w.userDefending && tt === 'none') say(w, 'No tackle call — caught flat-footed!', 'bad');
     if (r() < clamp(p, 0.3, 0.96)) {
       if (w.userDefending) w.stats.dTackles++;
