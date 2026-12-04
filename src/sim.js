@@ -276,9 +276,10 @@
         const a = w.ball.air;
         const left = Math.max(0.05, a.t0 + a.dur - w.t);
         const dd = hyp(p.x - a.to.x, p.y - a.to.y);
-        const need = dd / left; // speed needed to arrive exactly on time
-        moveTo(p, a.to.x, a.to.y, clamp(need / p.maxV, 0.5, 1), need > p.maxV * 0.5);
-        if (dd < 1.2) { const sp = hyp(p.vx, p.vy) || 1; moveTo(p, p.x + (p.vx / sp) * 2, p.y + (p.vy / sp) * 2, clamp(sp / p.maxV, 0.5, 1), true); }
+        // hit it at pace: if he's too close to need a real run, he holds/drops back for a run-up, then goes
+        const need = dd / left; // speed needed to arrive on time
+        if (dd < 1.2) { const sp = hyp(p.vx, p.vy) || 1; moveTo(p, p.x + (p.vx / sp) * 2, p.y + (p.vy / sp) * 2, clamp(sp / p.maxV, 0.6, 1), true); }
+        else moveTo(p, a.to.x, a.to.y, clamp(need / p.maxV, a.capped ? 0.5 : 0.85, 1), true); // attack the ball (or time it if he's close to flat)
         continue;
       }
       if (p.run && p.run.active) {
@@ -325,16 +326,12 @@
         const pace = h && h.team === 'A' ? Math.max(0, h.vx) : w.ball.state === 'air' && w.ball.air.kind === 'pass' ? 5 : 0;
         if (pace > 2.5) {
           // aim where the ball will be in ~0.4s, minus your depth: you keep pace but never get flat or in front
-          moveTo(p, Math.min(f.x + pace * 0.4 - depth, f.x - 2), ty, clamp(pace / p.maxV + 0.05, 0.5, 0.95), true);
+          moveTo(p, f.x - depth, ty, clamp(pace / p.maxV + 0.05, 0.5, 0.95), true);
           continue;
         }
         tx = Math.min(tx, f.x - depth);
       }
-      // ball's at the base: backs start their run from depth so they hit the pass at pace
-      if (inRuck && w.ruck && w.ruck.available && !p.fwd && p.num !== 9 && p.slotX && p.x >= p.slotX - 1.5) {
-        moveTo(p, Math.min(p.slotX + 3.5, w.ruck.x - 2.5), ty, 0.55, true);
-        continue;
-      }
+      // at the ruck they HOLD their depth; the run starts on the 9's pass (below), not before
       moveTo(p, tx, ty, inRuck ? 0.85 : 0.75);
     }
     if (h && h.team === 'A') carrierAI(w, h);
@@ -863,11 +860,13 @@
     const v0 = Math.max(0, t.vx), acc0 = t.acc || 7;
     const tUp = Math.max(0, (t.maxV - v0) / acc0);
     const reach = dur <= tUp ? v0 * dur + 0.5 * acc0 * dur * dur : v0 * tUp + 0.5 * acc0 * tUp * tUp + t.maxV * (dur - tUp);
-    let lx = t.x + Math.min(Math.max(v0, 5.5) * dur, reach * 0.9), ly = t.y + t.vy * dur;
+    let lx = t.x + Math.min(Math.max(v0, 6) * dur, reach * 0.8), ly = t.y + t.vy * dur;
     if (t.run && t.run.active) { lx = t.x + t.vx * dur; ly = t.y + t.vy * dur; }
-    lx = Math.min(lx, h.x + 0.3); // flat or back, never forward
+    const lx0 = lx;
+    lx = Math.min(lx, h.x - (type === 'pop' ? 0.2 : 0.7)); // just behind flat: he runs ONTO it from depth, never forward
+    const capped = lx < lx0 - 1; // he'd be past the passer at full tilt: he has to time it, not sprint
     w.ball.state = 'air';
-    w.ball.air = { kind: 'pass', type, from: { x: h.x, y: h.y }, to: { x: lx, y: clamp(ly, 0.5, 69.5) }, t0: w.t, dur, target: t.id, apex: type === 'wide' ? 1.6 : type === 'mid' ? 1.2 : 0.9, kicker: h.id, scripted };
+    w.ball.air = { kind: 'pass', type, from: { x: h.x, y: h.y }, to: { x: lx, y: clamp(ly, 0.5, 69.5) }, t0: w.t, dur, target: t.id, apex: type === 'wide' ? 1.6 : type === 'mid' ? 1.2 : 0.9, kicker: h.id, scripted, capped };
     w.ball.holder = -1;
     w.carrier = null;
     w.stats.passes++;
