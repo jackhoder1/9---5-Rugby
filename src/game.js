@@ -55,7 +55,20 @@
   const FOCUS_DRAIN = 28, FOCUS_REGEN = 7; // per real second (full bar ≈ 3.6s of focus, ≈ 14s to refill)
   let focus = 100, focusHeld = false;
   const arrows = { up: false, down: false, left: false, right: false };
-  let ctrlId = null;
+  const downAt = { up: 0, down: 0, left: 0, right: 0, space: 0 };
+  const TAP_MS = 180; // shorter than this = a tap (switch player); longer = hold (move / focus)
+  let ctrlId = null, spaceDown = false;
+  const heldLong = (k) => arrows[k] && performance.now() - downAt[k] >= TAP_MS;
+  // switch to the next defender along the line (← = next one up the screen, → = next one down)
+  function switchNeighbour(dir) {
+    const w = M.w, cur = w.players[ctrlId];
+    const line = w.D.filter((p) => p.ground <= 0 && !p.bound && !p.lock).sort((a, b) => a.y - b.y);
+    if (!line.length) return;
+    let i = cur ? line.indexOf(cur) : -1;
+    if (i < 0) { const sug = Sim.pickControl(w, null); i = line.findIndex((p) => p.id === sug); }
+    const n = line[Math.max(0, Math.min(line.length - 1, i + dir))];
+    if (n) { ctrlId = n.id; beep(620, 0.03); }
+  }
   const focusing = () => focusHeld && focus > 0 && DEF() && !M.panel && !M.next;
   let drawRuns = {};       // id -> [[x,y]]
   let drag = null;
@@ -378,10 +391,10 @@
     if (bookOpen && /^[1-9]$/.test(k)) { bookSel = +k - 1; renderBook(); return; }
     if (bookOpen && k === 'enter') return runSelected();
     if (DEF()) {
-      // hold SPACE to focus; one-time calls on 1-4 so no cursor is needed while holding
-      if (k === ' ') { e.preventDefault(); if (!e.repeat) focusHeld = true; return; }
+      // SPACE: tap = jump to the suggested defender, hold = focus (1-4 calls live while holding)
+      if (k === ' ') { e.preventDefault(); if (!e.repeat) { spaceDown = true; downAt.space = performance.now(); } return; }
       const ak = { arrowup: 'up', arrowdown: 'down', arrowleft: 'left', arrowright: 'right' }[k];
-      if (ak) { e.preventDefault(); arrows[ak] = true; return; }
+      if (ak) { e.preventDefault(); if (!e.repeat) { arrows[ak] = true; downAt[ak] = performance.now(); } return; }
       if (DKEYS[k]) { e.preventDefault(); press(DKEYS[k]); }
       return;
     }
@@ -389,11 +402,19 @@
   });
 
   window.addEventListener('keyup', (e) => {
-    if (e.key === ' ') focusHeld = false;
+    const now = performance.now();
+    if (e.key === ' ') {
+      if (spaceDown && now - downAt.space < TAP_MS && DEF() && M && M.w) { ctrlId = Sim.pickControl(M.w, null); beep(760, 0.03); }
+      spaceDown = false; focusHeld = false;
+    }
     const ak = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
-    if (ak) arrows[ak] = false;
+    if (ak) {
+      // a quick tap of ← / → switches player; a hold moves him
+      if ((ak === 'left' || ak === 'right') && now - downAt[ak] < TAP_MS && DEF() && M) switchNeighbour(ak === 'left' ? -1 : 1);
+      arrows[ak] = false;
+    }
   });
-  window.addEventListener('blur', () => { focusHeld = false; for (const a in arrows) arrows[a] = false; });
+  window.addEventListener('blur', () => { focusHeld = false; spaceDown = false; for (const a in arrows) arrows[a] = false; });
   // touch / mouse: press and hold the FOCUS box
   const fb = $('focusBox');
   fb.addEventListener('pointerdown', (e) => { e.preventDefault(); focusHeld = true; fb.setPointerCapture(e.pointerId); });
@@ -402,6 +423,12 @@
 
   function drawCtrl(w, ppm) {
     const C = w.ctrl; if (!C || !w.userDefending) return;
+    const sug = Sim.pickControl(w, null);
+    if (sug != null && sug !== C.id) {
+      const q = w.players[sug], [qx, qy] = S(q.x, q.y);
+      g.strokeStyle = 'rgba(111,227,255,0.45)'; g.lineWidth = 2; g.setLineDash([4, 4]);
+      g.beginPath(); g.arc(qx, qy, 14, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    }
     const p = w.players[C.id]; if (!p) return;
     const [x, y] = S(p.x, p.y);
     g.strokeStyle = '#6fe3ff'; g.lineWidth = 3;
@@ -410,7 +437,7 @@
     const tag = (C.fwd > 0 ? (w.ball.state === 'air' && w.ball.air.kind === 'pass' ? 'SHOOT UP' : 'DRIVE') : C.fwd < 0 ? 'SAFE' : C.lat ? 'SHIFT' : 'YOU') + (w.focusing ? ' ★' : '');
     g.fillStyle = '#000'; g.fillText(tag, x + 1, y - 23); g.fillStyle = '#6fe3ff'; g.fillText(tag, x, y - 24);
     g.font = '9px "Press Start 2P", monospace'; g.fillStyle = 'rgba(111,227,255,0.85)';
-    g.fillText('→ DRIVE  ← SAFE  ↑↓ SHIFT  ·  SPACE = FOCUS', x, y + 32);
+    g.fillText('HOLD → DRIVE  ← SAFE  ↑↓ SHIFT · TAP ←→ SWITCH · TAP SPACE = NEAREST', x, y + 32);
     g.textAlign = 'start';
     if (Math.abs(w.lineShift || 0) > 0.5) {
       const [sx0, sy0] = S(w.Lx, 35 + w.lineShift * 2);
@@ -529,9 +556,10 @@
       if (aiming && !Sim.options(w).kick.ok) aiming = false;
       // on defence you always control the defender nearest the ball with the arrows (screen directions:
       // the attack comes from the right, so → = drive at them, ← = back off, ↑/↓ = slide, line shifts with you)
+      if (spaceDown && performance.now() - downAt.space >= TAP_MS && !focusHeld && focus > 0) focusHeld = true;
       if (w.userDefending) {
         ctrlId = Sim.pickControl(w, ctrlId);
-        w.ctrl = ctrlId == null ? null : { id: ctrlId, fwd: (arrows.right ? 1 : 0) - (arrows.left ? 1 : 0), lat: (arrows.down ? 1 : 0) - (arrows.up ? 1 : 0) };
+        w.ctrl = ctrlId == null ? null : { id: ctrlId, fwd: (heldLong('right') ? 1 : 0) - (heldLong('left') ? 1 : 0), lat: (arrows.down ? 1 : 0) - (arrows.up ? 1 : 0) };
       } else { w.ctrl = null; ctrlId = null; }
       // focus (hold Space) is an edge: slow-mo, 1-4 calls, and your man reads it better
       w.focusing = focusing();

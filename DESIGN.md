@@ -97,7 +97,7 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 | Charge Down | 3 | Nearest defender charges their 9. After the ball is available: if they kick inside 1.2s, 55% charge-down. **Too early** (ball still in the ruck): 45% offside penalty |
 | Call Mark | 4 | While their kick is in the air: a clean catch inside your 22 = free kick |
 
-**Defence runs at full speed. You choose when it slows.** Hold **Space** to **focus**: the game drops to 22% speed (8% in Chess mode) while your focus bar drains (about 3.6s for a full bar; it refills over about 14s, twice as fast while the ball is dead). You **always control the defender nearest the ball with the arrow keys** (focused or not). **Focus is an edge on top:** slow-mo, the 1–4 one-time calls, +7% tackle success and a slightly quicker drive for your man.
+**Defence runs at full speed. You choose when it slows.** Hold **Space** to **focus**: the game drops to 22% speed (8% in Chess mode) while your focus bar drains (about 3.6s for a full bar; it refills over about 14s, twice as fast while the ball is dead). You **always control one defender** (cyan ring) with the arrow keys, focused or not. **Tap Space** jumps to the suggested defender nearest the ball (dashed ring). **Tap ← / →** switches to the next defender along the line (← = next one up the screen, → = next one down). A tap is under 0.18s; a **hold** moves him (←/→) or focuses (Space). **Focus is an edge on top:** slow-mo, the 1–4 one-time calls, +7% tackle success and a slightly quicker drive for your man.
 
 | Key | Movement | Effect |
 |---|---|---|
