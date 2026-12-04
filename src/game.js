@@ -14,7 +14,7 @@
     gold: '#ffd23f', ball: '#c47a2c',
   };
   const KEYS = { q: 'passL_pop', a: 'passL_mid', z: 'passL_wide', w: 'run', ' ': 'run', e: 'passR_pop', d: 'passR_mid', c: 'passR_wide', 1: 'pick_L', 2: 'pick_R', 3: 'kpass_L', 4: 'kpass_R', x: 'contact', g: 'grubber', b: 'box', f: 'k5022', r: 'drop', t: 'touch', m: 'mark', s: 'set', k: 'kick', h: 'chip', j: 'burst', shift: 'burst', o: 'offload' };
-  const DKEYS = { q: 'd_passive', w: 'd_balanced', e: 'd_aggressive', a: 'd_compete', s: 'd_fan', z: 'd_up', x: 'd_down', c: 'd_bf1', v: 'd_bf2', 1: 't_chop', 2: 't_smash', 3: 't_choke', 4: 't_jackal', f: 'o_shoot', r: 'o_cruck', g: 'o_charge', m: 'o_mark' };
+  const DKEYS = { q: 'd_passive', w: 'd_balanced', e: 'd_aggressive', a: 'd_compete', s: 'd_fan', z: 'd_up', x: 'd_down', c: 'd_bf1', v: 'd_bf2', 5: 't_chop', 6: 't_smash', 7: 't_choke', 8: 't_jackal', 1: 'o_shoot', 2: 'o_cruck', 3: 'o_charge', 4: 'o_mark' };
   const QUEUEABLE = ['passL_pop', 'passL_mid', 'passL_wide', 'run', 'contact', 'passR_pop', 'passR_mid', 'passR_wide', 'burst', 'offload', 'kick', 'chip', 'grubber', 'kpass_L', 'kpass_R'];
   const DEF = () => !!(M && M.w.userDefending);
 
@@ -201,7 +201,7 @@
     if (!M || paused) return;
     if (DEF()) {
       if (M.panel || M.next) return;
-      if (id.startsWith('o_') && !focusing()) { flash('TAP SPACE TO FOCUS', 'bad'); return; }
+      if (id.startsWith('o_') && !focusing()) { flash('HOLD SPACE TO FOCUS', 'bad'); return; }
       if (Sim.defCall(M.w, id)) beep(660, 0.05);
       return;
     }
@@ -368,17 +368,21 @@
     if (bookOpen && /^[1-9]$/.test(k)) { bookSel = +k - 1; renderBook(); return; }
     if (bookOpen && k === 'enter') return runSelected();
     if (DEF()) {
-      // tap SPACE to toggle focus (holding a key disables most laptop trackpads)
-      if (k === ' ') { e.preventDefault(); if (!e.repeat) { focusHeld = !focusHeld && focus > 5; beep(focusHeld ? 700 : 400, 0.05); } return; }
+      // hold SPACE to focus; one-time calls on 1-4 so no cursor is needed while holding
+      if (k === ' ') { e.preventDefault(); if (!e.repeat) focusHeld = true; return; }
       if (DKEYS[k]) { e.preventDefault(); press(DKEYS[k]); }
       return;
     }
     if (KEYS[k]) { e.preventDefault(); press(KEYS[k]); }
   });
 
-  // touch / mouse: tap the FOCUS box to toggle
+  window.addEventListener('keyup', (e) => { if (e.key === ' ') focusHeld = false; });
+  window.addEventListener('blur', () => { focusHeld = false; });
+  // touch / mouse: press and hold the FOCUS box
   const fb = $('focusBox');
-  fb.addEventListener('pointerdown', (e) => { e.preventDefault(); focusHeld = !focusHeld && focus > 5; });
+  fb.addEventListener('pointerdown', (e) => { e.preventDefault(); focusHeld = true; fb.setPointerCapture(e.pointerId); });
+  fb.addEventListener('pointerup', () => { focusHeld = false; });
+  fb.addEventListener('pointercancel', () => { focusHeld = false; });
 
   // ---------- fit the pitch to the window (no scrolling, whatever the browser) ----------
   let lastFit = '';

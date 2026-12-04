@@ -86,18 +86,18 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 | At the ruck: Compete / Fan out | A / S | Compete sends a jackal (36% steal if he beats their support; 14% of failed contests = hands-in-ruck penalty). Fan out puts everyone in the line |
 | Numbers: Shift ↑ / ↓ | Z / X | Two defenders' worth of numbers to that side |
 | Backfield: 1 deep / 2 deep | C / V | Override the default (2 in your half, 1 in theirs, 0 near your line) |
-| Tackle type: Chop / Smash / Choke / Jackal | 1–4 | Chop +6% success, half the dominance. Smash −7%, ≥35% dominant, 6% high-tackle penalty. Choke −3%, 22–32% held up = scrum to you. Jackal: +22% steal at the next ruck. **No type set = −14%** (caught flat-footed) |
+| Tackle type: Chop / Smash / Choke / Jackal | 5–8 | Chop +6% success, half the dominance. Smash −7%, ≥35% dominant, 6% high-tackle penalty. Choke −3%, 22–32% held up = scrum to you. Jackal: +22% steal at the next ruck. **No type set = −14%** (caught flat-footed) |
 
-**One-time calls — only while focused (tap Space); timing decides how well they work**
+**One-time calls — only while focused — hold Space and press 1 / 2 / 3 / 4; timing decides how well they work**
 
 | Call | Key | Timing |
 |---|---|---|
-| Shoot Up | F | The nearest defender flies at their next receiver for 1.8s. **Well timed** (pass in the air, or passed to him within 1s): +12% tackle, ≥50% dominant, 25% "man and ball" knocks it loose, and a much bigger intercept zone. **Early** (no pass comes): a hole in your line |
-| Counter-Ruck | R | Two defenders drive over their ruck. **Early** (before their second support man binds, <1.4s): 40% turnover, otherwise slows their ball 1.3s. **Late**: 12%, and two men out of your line. 6% off-feet penalty |
-| Charge Down | G | Nearest defender charges their 9. After the ball is available: if they kick inside 1.2s, 55% charge-down. **Too early** (ball still in the ruck): 45% offside penalty |
-| Call Mark | M | While their kick is in the air: a clean catch inside your 22 = free kick |
+| Shoot Up | 1 | The nearest defender flies at their next receiver for 1.8s. **Well timed** (pass in the air, or passed to him within 1s): +12% tackle, ≥50% dominant, 25% "man and ball" knocks it loose, and a much bigger intercept zone. **Early** (no pass comes): a hole in your line |
+| Counter-Ruck | 2 | Two defenders drive over their ruck. **Early** (before their second support man binds, <1.4s): 40% turnover, otherwise slows their ball 1.3s. **Late**: 12%, and two men out of your line. 6% off-feet penalty |
+| Charge Down | 3 | Nearest defender charges their 9. After the ball is available: if they kick inside 1.2s, 55% charge-down. **Too early** (ball still in the ruck): 45% offside penalty |
+| Call Mark | 4 | While their kick is in the air: a clean catch inside your 22 = free kick |
 
-**Defence runs at full speed. You choose when it slows.** Tap **Space** (or the FOCUS box) to **focus**, and tap again to stop: the game drops to 22% speed (8% in Chess mode) while your focus bar drains. A full bar is about 3.6 seconds of focus, and it refills over about 14 seconds (twice as fast while the ball is dead). **One-time calls only work while you're focused.** Strategy calls and tackle type can be changed at any time. No automatic pauses on defence. If you don't choose a tackle before contact, your man is **caught flat-footed**: −14% tackle success. Defensive decisions use a light slow-mo (35% speed; 15% in Chess mode, 50% in Slow-mo) so defence stays fast. Their lineouts let you choose where to contest, guided by a "hooker eyeing" tell that is right 65% of the time; contesting the right zone cuts their win rate by about a third. At their scrums you choose shove or hold.
+**Defence runs at full speed. You choose when it slows.** Hold **Space** (or press and hold the FOCUS box) to **focus**: the game drops to 22% speed (8% in Chess mode) while your focus bar drains. A full bar is about 3.6 seconds of focus, and it refills over about 14 seconds (twice as fast while the ball is dead). **One-time calls only work while you're focused.** Strategy calls and tackle type can be changed at any time. No automatic pauses on defence. If you don't choose a tackle before contact, your man is **caught flat-footed**: −14% tackle success. Defensive decisions use a light slow-mo (35% speed; 15% in Chess mode, 50% in Slow-mo) so defence stays fast. Their lineouts let you choose where to contest, guided by a "hooker eyeing" tell that is right 65% of the time; contesting the right zone cuts their win rate by about a third. At their scrums you choose shove or hold.
 
 "Their attack: Simulated" on the title screen brings back the one-line summaries if you only want to attack.
 
