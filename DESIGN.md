@@ -96,6 +96,12 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 
 **Automatic now:** shoot up = hold → while a pass is in the air · charge down = hold → as their 9/10 kicks (20% chance, from a man within 5m) · call mark = decided by your aggression.
 
+**Goal kicking** is two presses. **Power:** stop the bar inside the gold band for the distance; short of it the kick drops short, and well past it the accuracy window shrinks. **Accuracy:** stop the marker on the gold sweet spot. The wind moves the spot (shown on the card), and it narrows with distance and angle. Timing error decides it: an average player lands about 64% from in front and about 31% from 5m in from touch; a sharp one about 94% and 54%.
+
+**50:22** lands within a few metres of where it was aimed, not exactly on it, and half the time the bounce takes over (it can sit up in field or hop away from touch). Tried at every chance, it comes off about 31% of the time.
+
+**Match log.** After the final whistle (or Shift+L at any time), *Save match log* downloads a JSON file. It holds every event, every decision by you and the opposition with all 30 player positions at that moment, and every goal kick's power and accuracy, so a game can be reviewed later.
+
 **Player profiles.** Every shirt number has its own top speed, acceleration and skills (0–1). Forwards are bigger and slower; within each unit the jobs differ.
 
 | # | Position | Speed m/s | Power | Evade | Tackle | Hands | Kick | Jackal |

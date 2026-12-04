@@ -26,6 +26,7 @@
   $('btnMenu').onclick = () => show('title');
   $('btnPlay').onclick = startMatch;
   $('btnAgain').onclick = startMatch;
+  $('btnLog').onclick = saveLog;
 
   // ---------- sound ----------
   let actx = null;
@@ -38,6 +39,35 @@
       v.gain.setValueAtTime(vol, actx.currentTime);
       v.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
       o.connect(v); v.connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
+    } catch (e) { /* no audio */ }
+  }
+  // BIG HIT: a deep body thud (pitch dropping 140 -> 38 Hz), a crack of impact (filtered noise burst)
+  // and a short crowd "ooh" (two detuned voices swelling up). size 0..1 scales it.
+  function bigHitSound(size = 1) {
+    if (!settings.sound) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const t = actx.currentTime, out = actx.createGain();
+      out.gain.value = 0.45 + 0.35 * size; out.connect(actx.destination);
+      // thud
+      const o = actx.createOscillator(), og = actx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.28);
+      og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.9, t + 0.008); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+      o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.45);
+      // crack: 120ms of noise through a low-pass that closes fast
+      const len = Math.floor(actx.sampleRate * 0.12), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
+      const n = actx.createBufferSource(), lp = actx.createBiquadFilter(), ng = actx.createGain();
+      n.buffer = buf; lp.type = 'lowpass'; lp.frequency.setValueAtTime(2600, t); lp.frequency.exponentialRampToValueAtTime(300, t + 0.12);
+      ng.gain.value = 0.7; n.connect(lp); lp.connect(ng); ng.connect(out); n.start(t);
+      // crowd "ooh"
+      if (size > 0.5) for (const f of [196, 247]) {
+        const c = actx.createOscillator(), cf = actx.createBiquadFilter(), cg = actx.createGain();
+        c.type = 'sawtooth'; c.frequency.setValueAtTime(f, t + 0.12); c.frequency.linearRampToValueAtTime(f * 0.86, t + 1.0);
+        cf.type = 'bandpass'; cf.frequency.value = 520; cf.Q.value = 1.4;
+        cg.gain.setValueAtTime(0.0001, t + 0.1); cg.gain.linearRampToValueAtTime(0.05, t + 0.35); cg.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
+        c.connect(cf); cf.connect(cg); cg.connect(out); c.start(t + 0.1); c.stop(t + 1.1);
+      }
     } catch (e) { /* no audio */ }
   }
   const whistle = () => { beep(2400, 0.12, 'sine', 0.06); setTimeout(() => beep(2600, 0.35, 'sine', 0.06), 130); };
@@ -77,6 +107,38 @@
   function loadSaved() { try { return JSON.parse(localStorage.getItem('95rugby.plays') || '[]'); } catch (e) { return []; } }
   function savePlays(list) { try { localStorage.setItem('95rugby.plays', JSON.stringify(list)); } catch (e) { /* ignore */ } }
 
+  // ---------- match log: everything that happened, to save and send for review ----------
+  let LOG = null;
+  function snap() {
+    const w = M.w, h = Sim.holder(w);
+    // positions in screen terms: x 0 = your try line, 100 = theirs; 'u' = your players, 't' = theirs
+    const ux = (x) => Math.round((w.userDefending ? 100 - x : x) * 10) / 10;
+    const pl = (p) => [(p.team === 'A') !== w.userDefending ? 'u' : 't', p.num, ux(p.x), Math.round(p.y * 10) / 10];
+    return { mode: w.mode, phase: w.phase, defending: w.userDefending, ball: { st: w.ball.state, x: ux(w.ball.x), y: Math.round(w.ball.y * 10) / 10, holder: h ? pl(h).slice(0, 2) : null },
+      gas: w.gas && { us: Math.round(w.gas.us), them: Math.round(w.gas.them) }, players: w.players.map(pl) };
+  }
+  function logE(kind, data, withSnap) {
+    if (!LOG || !M) return;
+    const c = Math.max(0, M.clock || 0);
+    const e = { half: M.half, clock: Math.floor(c / 60) + ':' + String(Math.floor(c % 60)).padStart(2, '0'), score: M.score.us + '-' + M.score.them, kind, ...data };
+    if (withSnap) e.snap = snap();
+    LOG.entries.push(e);
+  }
+  function saveLog() {
+    if (!LOG) { flash('NO MATCH TO SAVE', 'bad'); return; }
+    LOG.saved = new Date().toISOString(); LOG.final = M ? M.score.us + '-' + M.score.them : null;
+    const blob = new Blob([JSON.stringify(LOG)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'boxkick-match-log-' + LOG.started.slice(0, 16).replace(/[:T]/g, '-') + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    flash('MATCH LOG SAVED', '');
+  }
+  // their decisions too (the opposition AI acts through Sim.act while you defend)
+  const simAct = Sim.act;
+  Sim.act = function (w, id, aim) { if (LOG && M && w === M.w && w.userDefending && w.pending) logE('them', { a: id, at: w.pending.kind }, true); return simAct.apply(this, arguments); };
+  const simPlay = Sim.applyPlay;
+  Sim.applyPlay = function (w, p) { if (LOG && M && w === M.w) logE(w.userDefending ? 'them' : 'you', { play: p && (p.name || p.id) }, true); return simPlay.apply(this, arguments); };
   function startMatch() {
     settings.length = $('optLength').value;
     settings.opp = +$('optOpp').value;
@@ -86,6 +148,7 @@
     M = Match.create({ oppStrength: settings.opp, length: settings.length, liveDefence: settings.live });
     focusHeld = false;
     M.teams.us = 'BOXKICK';
+    LOG = { game: 'Boxkick Rugby', started: new Date().toISOString(), settings: { ...settings }, rivals: M.teams.them, entries: [] };
     $('feed').innerHTML = '';
     closeBook();
     show('match');
@@ -97,9 +160,16 @@
   // ---------- events ----------
   let evQueue = [], evNext = 0;
   function pumpEvents(now) {
-    while (M.events.length) evQueue.push(M.events.shift());
+    while (M.events.length) {
+      const ev = M.events.shift();
+      // the hit sound fires the instant it happens, not when the feed line shows
+      if (/BIG HIT|MAN AND BALL/.test(ev.text)) bigHitSound(1);
+      else if (/Dominant tackle/i.test(ev.text)) bigHitSound(0.6);
+      evQueue.push(ev);
+    }
     if (!evQueue.length || now < evNext) return;
     const e = evQueue.shift();
+    logE('event', { text: e.text, tone: e.tone }, /TRY|TURNOVER|Turnover|KNOCK|INTERCEPT|STOLEN|PENALTY|LINE BREAK|50:22/i.test(e.text));
     const div = document.createElement('div');
     div.className = e.tone; div.textContent = e.text;
     const feed = $('feed'); feed.appendChild(div);
@@ -214,7 +284,7 @@
     if (!M || paused) return;
     if (DEF()) {
       if (M.panel || M.next) return;
-      if (Sim.defCall(M.w, id)) beep(660, 0.05);
+      if (Sim.defCall(M.w, id)) { beep(660, 0.05); logE('you', { call: id }); }
       return;
     }
     if (id === 'set') { if (bookOpen) closeBook(); else openBook(); return; }
@@ -229,12 +299,13 @@
     }
     if (Object.keys(drawRuns).length) { Sim.setRuns(M.w, drawRuns); drawRuns = {}; }
     aiming = false;
-    if (Match.act(M, id)) { beep(660, 0.05); hoverId = null; }
+    const pk = M.w.pending && M.w.pending.kind;
+    if (Match.act(M, id)) { beep(660, 0.05); hoverId = null; logE('you', { a: id, at: pk }, true); }
   }
   function fireKick(pt) {
     aiming = false;
     if (Object.keys(drawRuns).length) { Sim.setRuns(M.w, drawRuns); drawRuns = {}; }
-    if (Match.act(M, 'kick', pt)) beep(660, 0.05);
+    if (Match.act(M, 'kick', pt)) { beep(660, 0.05); logE('you', { a: 'kick', aim: pt && { x: Math.round(pt.x), y: Math.round(pt.y) } }, true); }
     aimPt = null;
   }
   document.querySelectorAll('#bar button, #dbar button').forEach((b) => {
@@ -272,6 +343,7 @@
     const o = P.options[i]; if (!o || o.ok === false) return;
     if (o.expires && (performance.now() - panelOpenedAt) / 1000 > o.expires) return;
     beep(660, 0.05);
+    logE('you', { panel: P.type, choice: o.id });
     Match.choosePanel(M, o.id);
   }
 
@@ -375,6 +447,7 @@
     if (!M || !$('match').classList.contains('active')) return;
     const k = e.key.toLowerCase();
     if (k === 'p') return togglePause();
+    if (k === 'l' && e.shiftKey) return saveLog(); // Shift+L: save the match log so far
     if (k === 'escape') { if (aiming) aiming = false; else if (bookOpen) closeBook(); else togglePause(); return; }
     if (aiming && k === 'enter') return fireKick(aimPt);
     if (M.kicking) {
@@ -439,12 +512,20 @@
   }
 
   // ---------- goal kicking ----------
-  let kickT0 = 0, flightT0 = 0, meterPos = 0, flightTarget = null;
-  function kickSpeed(K) { return 2.4 + Math.hypot(K.back, K.y - 35) / 18; } // longer kicks: faster meter
+  let kickT0 = 0, flightT0 = 0, meterPos = 0, flightTarget = null, kickPower = null;
+  function kickSpeed(K) { return 3.2 + Math.hypot(K.back, K.y - 35) / 13; } // longer kicks: faster marker
+  // power bar: sweeps 0 -> 1 -> 0 (about 1.5s each way, quicker for long kicks)
+  const powerAt = (K, now) => { const t = ((now - kickT0) / 1000) * (0.6 + Math.hypot(K.back, K.y - 35) / 120); const u = t % 2; return u < 1 ? u : 2 - u; };
   function kickPress() {
     const K = M && M.kicking; if (!K) return;
-    if (K.phase === 'aim') { K.phase = 'meter'; kickT0 = performance.now(); beep(500, 0.05); return; }
-    if (K.phase === 'meter') { Match.strike(M, Math.abs(meterPos)); beep(220, 0.08, 'triangle', 0.08); }
+    const now = performance.now();
+    if (K.phase === 'aim') { K.phase = 'power'; kickT0 = now; kickPower = null; beep(500, 0.05); return; }
+    if (K.phase === 'power') { kickPower = powerAt(K, now); K.phase = 'meter'; kickT0 = now; beep(420, 0.05); return; }
+    if (K.phase === 'meter') {
+      const Z = Match.kickZone(M);
+      Match.strike(M, meterPos, kickPower); beep(220, 0.08, 'triangle', 0.08);
+      logE('you', { goalKick: K.type, distM: Math.round(Math.hypot(K.back, K.y - 35)), wind: K.wind, power: +(kickPower || 0).toFixed(2), needPower: +Z.need.toFixed(2), acc: +meterPos.toFixed(2), sweetSpot: +Z.center.toFixed(2), width: +Z.tol.toFixed(3), made: !!(K.result && K.result.made) });
+    }
   }
   function updateKick(now, rdt) {
     const K = M.kicking, card = $('kickCard');
@@ -454,26 +535,37 @@
     // keep the card off the kicking line: tries near the bottom touchline put it at the top
     card.style.top = K.y > 42 ? '44px' : ''; card.style.bottom = K.y > 42 ? 'auto' : '';
     const p = Match.kickProb(M);
-    $('kTitle').textContent = (K.type === 'conv' ? 'CONVERSION' : 'PENALTY KICK AT GOAL') + ' — ' + (K.phase === 'aim' ? 'PICK YOUR SPOT' : K.phase === 'meter' ? 'STRIKE IT' : '');
+    $('kTitle').textContent = (K.type === 'conv' ? 'CONVERSION' : 'PENALTY KICK AT GOAL') + ' — ' + (K.phase === 'aim' ? 'PICK YOUR SPOT' : K.phase === 'power' ? 'POWER' : K.phase === 'meter' ? 'ACCURACY' : '');
     $('kPct').textContent = Math.round(p * 100) + '%';
     $('kDist').textContent = Math.round(Math.hypot(K.back, K.y - 35)) + 'M';
     $('kClock').textContent = Math.max(0, Math.ceil(K.clock)) + 's';
     $('kHint').textContent = K.phase === 'aim'
       ? (K.type === 'conv' ? 'Slide along the line through where you scored' : 'Slide back from the mark') + ' — mouse or ↑/↓. Click or SPACE to start the run-up.'
-      : K.phase === 'meter' ? 'Click or SPACE as the marker crosses the gold zone.' : '';
-    if (K.phase === 'aim' || K.phase === 'meter') {
+      : K.phase === 'power' ? 'Stop the bar inside the gold band. Short of it drops short; well past it is hard to keep straight.'
+      : K.phase === 'meter' ? 'Stop the marker on the gold. The wind moves it; long and wide kicks shrink it.' : '';
+    const Z = Match.kickZone(M), wd = K.wind;
+    $('kWind').textContent = (Math.abs(wd) < 0.08 ? 'CALM' : (wd > 0 ? '↓ ' : '↑ ') + Math.round(Math.abs(wd) * 30) + ' KM/H');
+    if (K.phase === 'aim' || K.phase === 'meter' || K.phase === 'power') {
       K.clock -= rdt * 2; // 60 game seconds over ~30 real seconds
       if (K.clock <= 0) { Match.kickTimeout(M); flightT0 = 0; return; }
     }
-    if (K.phase === 'meter') {
+    const zone = $('kZone'), mark = $('kMark'), fill = $('kFill');
+    if (K.phase === 'power') {
+      const pw = powerAt(K, now);
+      zone.style.left = (Z.need * 100) + '%'; zone.style.width = (Z.band * 100) + '%';
+      fill.style.width = (pw * 100) + '%'; fill.style.display = 'block'; mark.style.display = 'none';
+    } else if (K.phase === 'meter') {
       meterPos = Math.sin(((now - kickT0) / 1000) * kickSpeed(K));
-      $('kMark').style.left = (50 + meterPos * 48) + '%';
+      zone.style.left = (50 + (Z.center - Z.tol) * 50) + '%'; zone.style.width = (Z.tol * 100) + '%';
+      fill.style.display = 'none'; mark.style.display = 'block';
+      mark.style.left = (50 + meterPos * 50) + '%';
     }
     if (K.phase === 'flight') {
       const R = K.result, b = M.w.ball;
       if (!flightT0) {
         flightT0 = now;
         const sx = 100 - K.back;
+        R.side = R.side || 1;
         flightTarget = R.timeout ? null : R.charged ? { x: sx + 3, y: K.y, h: 0.5 }
           : R.made ? { x: 103, y: 35 + (Math.random() - 0.5) * 3.5, h: 6 }
           : R.short ? { x: 99, y: 35 + R.side * 1.5, h: 1.5 }
@@ -497,7 +589,7 @@
     dashed(x0, y0, x1, y0, 'rgba(255,255,255,0.55)', 2, [8, 6]);
     for (let b = 5; b <= 50; b += 5) { const [tx, ty] = S(100 - b, K.y); g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(tx - 1, ty - 5, 2, 10); }
     const sx = 100 - K.back;
-    if (K.phase === 'aim' || K.phase === 'meter') {
+    if (K.phase === 'aim' || K.phase === 'meter' || K.phase === 'power') {
       // sight lines to each post show the angle you are kicking through
       const [kx, ky] = S(sx, K.y), [pa, pay] = S(100, 32.2), [, pby] = S(100, 37.8);
       g.fillStyle = 'rgba(255,210,63,0.18)'; g.beginPath(); g.moveTo(kx, ky); g.lineTo(pa, pay); g.lineTo(pa, pby); g.closePath(); g.fill();

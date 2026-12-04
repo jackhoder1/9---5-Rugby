@@ -76,14 +76,14 @@
         <div id="flash"></div>
         <div id="feed"></div>
         <div id="chips"></div>
-        <div id="pausedOverlay"><div>PAUSED<br><small>press P or tap to resume</small></div></div>
+        <div id="pausedOverlay"><div>PAUSED<br><small>press P or tap to resume · SHIFT+L saves the match log</small></div></div>
 
         <!-- Goal kicking: conversions & penalty goals -->
         <div id="kickCard" class="hidden">
           <div class="cardTitle" id="kTitle">CONVERSION</div>
-          <div class="cardChips"><span>SUCCESS <b id="kPct"></b></span><span>DISTANCE <b id="kDist"></b></span><span>SHOT CLOCK <b id="kClock"></b></span></div>
+          <div class="cardChips"><span>SUCCESS <b id="kPct"></b></span><span>DISTANCE <b id="kDist"></b></span><span>SHOT CLOCK <b id="kClock"></b></span><span>WIND <b id="kWind"></b></span></div>
           <div class="hint" id="kHint"></div>
-          <div id="kMeter"><div id="kZone"></div><div id="kMark"></div></div>
+          <div id="kMeter"><div id="kFill"></div><div id="kZone"></div><div id="kMark"></div></div>
         </div>
 
         <!-- Set-piece / penalty call card -->
@@ -178,6 +178,7 @@
       <div id="ftVerdict"></div>
       <table id="ftStats"></table>
       <button class="big" id="btnAgain">PLAY AGAIN</button>
+      <button class="link" id="btnLog">SAVE MATCH LOG (to send for review)</button>
       <button class="link" id="btnMenu">MENU</button>
     </section>
   </div>

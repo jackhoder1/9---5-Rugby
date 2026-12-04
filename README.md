@@ -36,7 +36,7 @@ Faded buttons aren't available right now. Buttons stay live while your carrier r
 
 **Defence:** always runs at full speed. You steer the whole line as one unit: hold **→** push up (driving tackles, shoot up on passes, charge down kicks) · hold **←** sit back (safe tackles) · **↑/↓** shift the line. **Space**: tap as their carrier hits your man = big hit · mash at a ruck = jackal / counter-ruck · hold = intensity (faster legs only, burns gas fast). The bar is your defence's gas: running, tackles and rucks all burn it, and it comes back slowly. Their defence tires the same way, so long attacks wear them down. Q/W/E passive/balanced/aggressive (also sets the tackle: chop / chop / smash, and whether you call the mark) · A/S compete/fan · C/V 1 or 2 deep. Hover a button to preview the pass or kick on the pitch.
 
-**Goal kicking:** after a try, slide along the conversion line (mouse / ↑↓ / wheel), click or Space to start the run-up, click or Space again as the marker crosses the gold zone. Penalty goals work the same way.
+**Goal kicking:** slide along the conversion line (mouse / ↑↓ / wheel), then three presses (click or Space): start the run-up, stop the **power** bar in the gold band, stop the **accuracy** marker on the gold sweet spot (the wind moves it). **Shift+L** or the full-time screen saves a match log.
 
 ## What's in this build
 

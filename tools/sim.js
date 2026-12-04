@@ -74,7 +74,9 @@ for (const [name, bot] of Object.entries(bots)) {
       while (!m.over && steps++ < 400000) {
         m.events.length = 0;
         if (m.next) { Match.advance(m); continue; }
-        if (m.kicking) { m.kicking.phase = 'meter'; Match.strike(m, r() * 0.6); Match.finishKick(m); continue; }
+        if (m.kicking) { // an average human: timing error of about ±0.16 on the accuracy bar, ±0.07 on power
+          m.kicking.phase = 'meter'; const Z = Match.kickZone(m);
+          Match.strike(m, Z.center + (r() - 0.5) * 0.32, Z.need + 0.05 + (r() - 0.5) * 0.14); Match.finishKick(m); continue; }
         if (m.panel) { Match.choosePanel(m, panelPick(m, r, name)); sinceDecision = 0; continue; }
         if (m.w.pending && !m.w.userDefending) {
           const c = bot(m, r);

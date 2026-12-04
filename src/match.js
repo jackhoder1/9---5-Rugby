@@ -582,7 +582,9 @@
   // penalty kick at goal from the mark or behind it on a line through the mark. 60 seconds for both.
   function startKick(m, type, y, minBack) {
     const back = Sim.bestBack(y, minBack);
-    m.kicking = { type, y, minBack, back, phase: 'aim', clock: 60, result: null };
+    // wind: -1..1 across the posts (+ = pushes the ball towards the +y post); it moves the sweet spot
+    const wind = Math.round((m.r() - 0.5) * 2 * 100) / 100;
+    m.kicking = { type, y, minBack, back, phase: 'aim', clock: 60, result: null, wind };
     Sim.setupGoalKick(m.w, 100 - back, y, type);
     say(m, type === 'conv' ? 'Conversion: pick your spot on the line, then strike it.' : 'Kick at goal: pick your spot, then strike it.', 'neutral');
   }
@@ -592,18 +594,35 @@
     K.back = clamp(back, K.minBack, 50);
     Sim.moveGoalKick(m.w, 100 - K.back, K.y);
   }
-  // dev: 0 = perfect strike, 1 = shanked
-  function strike(m, dev) {
+  // The strike is two presses. POWER: stop the bar inside the band for this distance (under = short,
+  // well over = harder to keep straight). ACCURACY: stop the marker on the sweet spot, which the wind
+  // shifts and which narrows with distance and angle. Meter units: -1..1 across the bar.
+  function kickZone(m) {
+    const K = m.kicking; if (!K) return null;
+    const base = kickProb(m), D = Math.hypot(K.back, K.y - 35);
+    return {
+      center: clamp(-K.wind * 0.45, -0.6, 0.6),
+      tol: 0.035 + 0.1 * base * base,
+      need: clamp(0.25 + D / 62, 0.3, 0.92), band: 0.1,
+    };
+  }
+  // acc: marker position (-1..1) when you pressed; power: 0..1 (omit = perfect)
+  function strike(m, acc, power) {
     const K = m.kicking, r = m.r; if (!K || K.phase !== 'meter') return;
-    const base = kickProb(m);
-    const p = clamp(base * (1.15 - 0.9 * dev), 0.01, 0.98);
+    const Z = kickZone(m);
+    const pw = power == null ? Z.need + 0.04 : power;
+    const over = Math.max(0, pw - (Z.need + Z.band));
+    const tol = Z.tol * (over > 0 ? Math.max(0.35, 1 - over * 4) : 1);
+    const off = acc - Z.center, miss = Math.abs(off) / tol;
     const D = Math.hypot(K.back, K.y - 35);
+    const p = pw < Z.need - 0.02 ? (pw < Z.need - 0.08 ? 0 : 0.25) : miss <= 0.8 ? 0.97 : miss <= 1 ? 0.75 : miss <= 1.3 ? 0.25 : 0;
+    const base = kickProb(m);
     // short conversions can be charged down once the kicker starts his run-up (Law 8.15)
     const charged = K.type === 'conv' && r() < clamp(0.12 - (K.back - 5) * 0.012, 0, 0.12);
     const made = !charged && r() < p;
-    const short = !made && !charged && D > 40 && r() < 0.45;
-    const side = r() < 0.5 ? -1 : 1;
-    K.result = { made, charged, short, side, p, dev };
+    const short = !made && !charged && (pw < Z.need - 0.02 || (D > 40 && r() < 0.3));
+    const side = off < 0 ? -1 : 1;
+    K.result = { made, charged, short, side, p, dev: Math.min(1, miss / 3), base };
     K.phase = 'flight';
     m.stats.decisions++;
     const pts = K.type === 'conv' ? 2 : 3;
@@ -614,7 +633,7 @@
     } else say(m, charged ? 'CHARGED DOWN! They got to it off the line.' : (K.type === 'conv' ? 'Conversion' : 'Penalty') + (short ? ' drops short' : side < 0 ? ' goes wide left' : ' goes wide right') + ' (' + pct(p) + ').', 'bad');
   }
   function kickTimeout(m) {
-    const K = m.kicking; if (!K || (K.phase !== 'aim' && K.phase !== 'meter')) return;
+    const K = m.kicking; if (!K || (K.phase !== 'aim' && K.phase !== 'meter' && K.phase !== 'power')) return;
     K.result = { made: false, timeout: true }; K.phase = 'flight';
     say(m, '60-second shot clock! Kick disallowed' + (K.type === 'pen' ? ' — scrum to them.' : '.'), 'bad');
   }
@@ -648,5 +667,5 @@
     return true;
   }
 
-  return { create, update, advance, choosePanel, act, callMark, kickProb, setKickBack, strike, kickTimeout, finishKick, HALF, LENGTHS };
+  return { create, update, advance, choosePanel, act, callMark, kickProb, kickZone, setKickBack, strike, kickTimeout, finishKick, HALF, LENGTHS };
 });

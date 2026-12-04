@@ -268,6 +268,19 @@
     for (const p of w.A) {
       if (p.bound || p.lock) continue;
       if (h === p) continue;
+      // receiver runs ONTO the ball, not to a stop at the catch point
+      if (w.ball.state === 'air' && w.ball.air.kind === 'pass' && w.ball.air.target === p.id) {
+        if (p.run && !p.run.active) p.run = null; // a pass is coming: forget the waiting run
+        if (p.role === 'toRuck') p.role = '';
+        // time the run: be at the catch point when the ball is, still moving
+        const a = w.ball.air;
+        const left = Math.max(0.05, a.t0 + a.dur - w.t);
+        const dd = hyp(p.x - a.to.x, p.y - a.to.y);
+        const need = dd / left; // speed needed to arrive exactly on time
+        moveTo(p, a.to.x, a.to.y, clamp(need / p.maxV, 0.5, 1), need > p.maxV * 0.5);
+        if (dd < 1.2) { const sp = hyp(p.vx, p.vy) || 1; moveTo(p, p.x + (p.vx / sp) * 2, p.y + (p.vy / sp) * 2, clamp(sp / p.maxV, 0.5, 1), true); }
+        continue;
+      }
       if (p.run && p.run.active) {
         const wp = p.run.pts[p.run.i];
         moveTo(p, wp[0], wp[1], 1);
@@ -292,17 +305,6 @@
         const b = w.ball;
         if (b.state === 'loose') moveTo(p, b.x + b.vx * 0.35, b.y + b.vy * 0.35, 1, true);
         else moveTo(p, w.chaseTo.x, w.chaseTo.y, 1, true);
-        continue;
-      }
-      // receiver runs ONTO the ball, not to a stop at the catch point
-      if (w.ball.state === 'air' && w.ball.air.kind === 'pass' && w.ball.air.target === p.id) {
-        // time the run: be at the catch point when the ball is, still moving
-        const a = w.ball.air;
-        const left = Math.max(0.05, a.t0 + a.dur - w.t);
-        const dd = hyp(p.x - a.to.x, p.y - a.to.y);
-        const need = dd / left; // speed needed to arrive exactly on time
-        moveTo(p, a.to.x, a.to.y, clamp(need / p.maxV, 0.5, 1), need > p.maxV * 0.5);
-        if (dd < 1.2) { const sp = hyp(p.vx, p.vy) || 1; moveTo(p, p.x + (p.vx / sp) * 2, p.y + (p.vy / sp) * 2, clamp(sp / p.maxV, 0.5, 1), true); }
         continue;
       }
       if (p.id === w.halfback && w.ruck && w.mode === 'ruck') { moveTo(p, w.ruck.base[0], w.ruck.base[1], 1); continue; }
@@ -646,7 +648,7 @@
   function passTarget(w, h, side, type) {
     let best = null, bs = -1e9;
     for (const p of w.A) {
-      if (p === h || !free(p) || p.id === (w.ruck && w.ruck.carrier)) continue;
+      if (p === h || !free(p) || p.id === (w.ruck && w.ruck.carrier) || p.kOff || p.role === 'toRuck') continue;
       const lat = (p.y - h.y) * side;
       if (lat < 1.5) continue;
       if (p.x > h.x + 0.4) continue;
@@ -824,7 +826,7 @@
         break;
       }
       case 'box': kick(w, h, 'box', boxSpot(w, h), 3.4, 20, null); break;
-      case 'k5022': kick(w, h, '5022', spot5022(w, h), 2.3, 13, null); break;
+      case 'k5022': { const sp = spot5022(w, h); sp.x += (w.rng() - 0.5) * 8; sp.y += (sp.y < 35 ? 1 : -1) * (w.rng() * 4 - 1.5); kick(w, h, '5022', sp, 2.3, 13, null); break; } // a 50m kick to land a few metres from touch: hard to land exactly
       case 'drop': dropGoal(w, h); break;
       case 'touch':
         if (w.clockRed || h.x < 22) kick(w, h, 'touch', touchSpot(w, h), 2.2, 13, null);
@@ -840,7 +842,11 @@
     const spd = type === 'wide' ? 17 : type === 'mid' ? 15 : 13;
     const dur = dd / spd + 0.12;
     // receivers attack the ball: lead him forward as if he runs onto it at ~5.5 m/s
-    let lx = t.x + Math.max(t.vx, 5.5) * dur, ly = t.y + t.vy * dur;
+    // lead him only as far as HE can get in the ball's flight time (from his current speed, his acceleration)
+    const v0 = Math.max(0, t.vx), acc0 = t.acc || 7;
+    const tUp = Math.max(0, (t.maxV - v0) / acc0);
+    const reach = dur <= tUp ? v0 * dur + 0.5 * acc0 * dur * dur : v0 * tUp + 0.5 * acc0 * tUp * tUp + t.maxV * (dur - tUp);
+    let lx = t.x + Math.min(Math.max(v0, 5.5) * dur, reach * 0.9), ly = t.y + t.vy * dur;
     if (t.run && t.run.active) { lx = t.x + t.vx * dur; ly = t.y + t.vy * dur; }
     lx = Math.min(lx, h.x + 0.3); // flat or back, never forward
     w.ball.state = 'air';
@@ -955,7 +961,7 @@
           if (!free(d) || a.checked.has(d.id)) continue;
           if (hyp(d.x - b.x, d.y - b.y) < (d.shooter ? 1.4 : 0.9) && u > 0.15 && u < 0.9) {
             a.checked.add(d.id);
-            if (r() < (d.shooter ? (a.type === 'wide' ? 0.7 : a.type === 'mid' ? 0.5 : 0.35) : a.type === 'wide' ? 0.45 : a.type === 'mid' ? 0.3 : 0.2)) {
+            if (r() < (d.shooter ? (a.type === 'wide' ? 0.45 : a.type === 'mid' ? 0.3 : 0.16) : a.type === 'wide' ? 0.2 : a.type === 'mid' ? 0.12 : 0.06) * (0.5 + 0.6 * (d.hands || 0.7))) { // real Tests: under one a match
               w.stats.intercepts++;
               if (w.userDefending) w.stats.dIntercepts++;
               say(w, 'INTERCEPTED!', 'bad');
@@ -1072,9 +1078,10 @@
       // lands in field and rolls for touch
       b.state = 'loose'; b.x = L.x; b.y = L.y; b.h = 0;
       const tY = L.y < 35 ? -1 : 1;
-      b.vx = 4 + r() * 3; b.vy = tY * (5 + r() * 2);
+      b.vx = 4 + r() * 3; b.vy = tY * (6 + r() * 3);
       b.lastKick = { by: 'A', x: a.kickerX, kind: a.kind, bounced: true };
       b.looseT = w.t; b.ignore = -1;
+      b.hopSaid = false; if (r() < 0.5) bounce(w, b, true); // half the time it runs true; otherwise the oval ball decides
       return;
     }
     // contestable kicks: box / kick pass
