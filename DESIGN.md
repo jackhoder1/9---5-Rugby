@@ -96,6 +96,31 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 
 **Automatic now:** shoot up = hold → while a pass is in the air · charge down = hold → as their 9/10 kicks (20% chance, from a man within 5m) · call mark = decided by your aggression.
 
+**Player profiles.** Every shirt number has its own top speed, acceleration and skills (0–1). Forwards are bigger and slower; within each unit the jobs differ.
+
+| # | Position | Speed m/s | Power | Evade | Tackle | Hands | Kick | Jackal |
+|---|---|---|---|---|---|---|---|---|
+| 1 / 3 | Props | 6.0–6.1 | 0.85–0.88 | 0.1 | 0.66 | 0.42–0.45 | 0.1 | 0.3 |
+| 2 | Hooker | 6.6 | 0.78 | 0.22 | 0.72 | 0.60 | 0.12 | 0.70 |
+| 4 / 5 | Locks | 6.5 | 0.80 | 0.15 | 0.72 | 0.55 | 0.1 | 0.35 |
+| 6 | Blindside | 6.9 | 0.75 | 0.30 | 0.86 | 0.58 | 0.15 | 0.70 |
+| 7 | Openside | 7.1 | 0.65 | 0.35 | 0.86 | 0.62 | 0.15 | 0.92 |
+| 8 | No. 8 | 7.0 | 0.85 | 0.35 | 0.76 | 0.62 | 0.15 | 0.55 |
+| 9 | Scrum-half | 8.0 | 0.30 | 0.70 | 0.60 | 0.95 | 0.78 | 0.40 |
+| 10 | Fly-half | 8.2 | 0.38 | 0.70 | 0.58 | 0.95 | 0.95 | 0.20 |
+| 11 / 14 | Wings | 9.1 | 0.50 | 0.85 | 0.62 | 0.70 | 0.40 | 0.20 |
+| 12 | Inside centre | 8.3 | 0.72 | 0.50 | 0.82 | 0.80 | 0.60 | 0.40 |
+| 13 | Outside centre | 8.6 | 0.60 | 0.72 | 0.76 | 0.80 | 0.45 | 0.30 |
+| 15 | Fullback | 8.8 | 0.50 | 0.75 | 0.66 | 0.82 | 0.86 | 0.20 |
+
+Where they count:
+- **Tackles:** the tackler's tackle skill. In space, the runner's evasion and the speed gap between them. Size both ways: a big carrier on a small tackler gets extra metres and fewer dominant hits against him. Square on at a jog, a 15 stops a hooker about 80% of the time; a wing at full pace gets past a prop about a third of the time, and a prop chasing a wing from behind gets him 37% of the time.
+- **Ruck gain:** a heavier carrier falls further forward in the tackle.
+- **Passing and catching:** a prop's wide pass goes to ground about 8% of the time, a 9 or 10's about 2%; receivers with poor hands drop more.
+- **Kicking:** range (a 10 about 54m, a hooker 26m), accuracy and shank chance (2% for a 10, 26% for a hooker). A forward's grubber sprays off line, and drop goals depend on the kicker.
+- **Jackal:** the best poacher near the ruck goes for it (your 7 beats a prop), and success scales with his jackal skill. Counter-rucks scale with power.
+- **Offloads:** good hands plus strength.
+
 **Bounce.** A kick that lands with nobody under it, and every grubber as it rolls, takes real oval-ball hops: about 35% sit up for the chaser, 40% skid on roughly straight, and 25% are wicked bounces anywhere from sideways to straight back. That is the risk in kicking. In testing, chipping every single time got the ball back about 30% of the time, and grubbering every time inside their half about 21%. Pick your moment: a rushing line or an empty backfield.
 
 **Their attack** follows the modern 1-3-3-1 pattern. A pod carries close to fix defenders, the 10 pulls it back on the next phase, then they hit the edge. They change direction when they run out of width (or after four phases), and they go wherever the numbers are. Off a set piece they sometimes run a called play (around 40% of real Test tries are first-phase). On top of the pattern they read your defence: offside men still retreating, a rushing line (short balls inside it, or chips and grubbers behind it), a gassed line (move it wide), an empty backfield (kick into it), and support at the tackle (offload). Stronger rivals make the good read more often. Sources: modern Test rugby averages about 3 phases per possession and 82 rucks per team ([The Analyst](https://theanalyst.com/2023/09/how-rugby-has-evolved)); 1-3-3-1 pod roles ([Sportplan](https://www.sportplan.net/drills/Rugby/trends/attacking-shape-1-3-3-1-pods-2025-05.jsp)); try sources and phases ([Rugby World](https://www.rugbyworld.com/countries/england-countries/analysis-mapping-46-tries-england-scored-2016-75258)); attack principles ([Human Kinetics](https://us.humankinetics.com/blogs/excerpt/rugbys-four-principles-of-play-test)).

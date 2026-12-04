@@ -67,6 +67,26 @@
   const sysOf = (w) => DEF_SYSTEMS[w.userDefending ? w.dcall.sys : w.opp.sys];
 
   // ---------- world ----------
+  // Positional profiles (0-1 skills; spd = top speed m/s, acc = m/s^2). Forwards are bigger and slower,
+  // backs quicker; within each unit the jobs differ: props scrummage, the 2 throws and jackals, locks jump,
+  // 6/7 tackle and poach, the 8 carries; 9/10 pass and kick, wings fly, 12 crashes, 13 steps, 15 kicks and covers.
+  const PROFILE = {
+    1:  { spd: 6.1, acc: 5.4, power: 0.85, evade: 0.12, tackle: 0.66, hands: 0.45, kick: 0.10, jackal: 0.30 },
+    2:  { spd: 6.6, acc: 6.0, power: 0.78, evade: 0.22, tackle: 0.72, hands: 0.60, kick: 0.12, jackal: 0.70 },
+    3:  { spd: 6.0, acc: 5.3, power: 0.88, evade: 0.10, tackle: 0.66, hands: 0.42, kick: 0.08, jackal: 0.30 },
+    4:  { spd: 6.5, acc: 5.6, power: 0.80, evade: 0.15, tackle: 0.72, hands: 0.55, kick: 0.10, jackal: 0.35 },
+    5:  { spd: 6.5, acc: 5.6, power: 0.80, evade: 0.15, tackle: 0.72, hands: 0.55, kick: 0.10, jackal: 0.35 },
+    6:  { spd: 6.9, acc: 6.4, power: 0.75, evade: 0.30, tackle: 0.86, hands: 0.58, kick: 0.15, jackal: 0.70 },
+    7:  { spd: 7.1, acc: 6.8, power: 0.65, evade: 0.35, tackle: 0.86, hands: 0.62, kick: 0.15, jackal: 0.92 },
+    8:  { spd: 7.0, acc: 6.4, power: 0.85, evade: 0.35, tackle: 0.76, hands: 0.62, kick: 0.15, jackal: 0.55 },
+    9:  { spd: 8.0, acc: 7.6, power: 0.30, evade: 0.70, tackle: 0.60, hands: 0.95, kick: 0.78, jackal: 0.40 },
+    10: { spd: 8.2, acc: 7.4, power: 0.38, evade: 0.70, tackle: 0.58, hands: 0.95, kick: 0.95, jackal: 0.20 },
+    11: { spd: 9.1, acc: 8.0, power: 0.50, evade: 0.85, tackle: 0.62, hands: 0.70, kick: 0.40, jackal: 0.20 },
+    12: { spd: 8.3, acc: 7.2, power: 0.72, evade: 0.50, tackle: 0.82, hands: 0.80, kick: 0.60, jackal: 0.40 },
+    13: { spd: 8.6, acc: 7.6, power: 0.60, evade: 0.72, tackle: 0.76, hands: 0.80, kick: 0.45, jackal: 0.30 },
+    14: { spd: 9.1, acc: 8.0, power: 0.50, evade: 0.85, tackle: 0.62, hands: 0.70, kick: 0.40, jackal: 0.20 },
+    15: { spd: 8.8, acc: 7.8, power: 0.50, evade: 0.75, tackle: 0.66, hands: 0.82, kick: 0.86, jackal: 0.20 },
+  };
   function createWorld(opts = {}) {
     const rng = makeRng(opts.seed != null ? opts.seed : Math.floor(Math.random() * 1e9));
     const str = opts.oppStrength != null ? opts.oppStrength : 0.5;
@@ -95,7 +115,8 @@
         const p = {
           id: w.players.length, team, num: n, fwd,
           x: 50, y: 35, vx: 0, vy: 0, tx: 50, ty: 35, spd: 0,
-          maxV: (fwd ? 6.6 : 8.5) + (rng() - 0.5) * 0.6,
+          maxV: PROFILE[n].spd + (rng() - 0.5) * 0.4,
+          ...Object.fromEntries(['acc', 'power', 'evade', 'tackle', 'hands', 'kick', 'jackal'].map((k) => [k, PROFILE[n][k]])),
           ground: 0, bound: false, lock: null, run: null, retreat: false, role: '', slotX: 0, slotY: 0,
         };
         w.players.push(p);
@@ -214,7 +235,7 @@
       if (p.team === 'D') { maxV *= 0.88 + 0.12 * defGas(w) / 100; if (w.intense && w.userDefending) maxV *= 1.14; }
       const want = d > 0.05 ? (p.through ? maxV : Math.min(maxV, d * 2.5)) : 0;
       const dvx = (d > 0.05 ? (dx / d) * want : 0) - p.vx, dvy = (d > 0.05 ? (dy / d) * want : 0) - p.vy;
-      const dv = hyp(dvx, dvy), acc = 7 * dt;
+      const dv = hyp(dvx, dvy), acc = (p.acc || 7) * dt;
       if (dv > acc) { p.vx += (dvx / dv) * acc; p.vy += (dvy / dv) * acc; } else { p.vx += dvx; p.vy += dvy; }
       p.x += p.vx * dt; p.y += p.vy * dt;
     }
@@ -507,7 +528,7 @@
       .sort((a, b) => hyp(a.x - x, a.y - y) - hyp(b.x - x, b.y - y) + (a.fwd ? -3 : 0) - (b.fwd ? -3 : 0)).slice(0, 2);
     sup.forEach((p, i) => { p.role = 'toRuck'; p.bindSpot = [x - 0.9, y + (i ? 0.6 : -0.6)]; });
     // defence: one jackal candidate
-    const jc = w.D.filter((p) => free(p) && !p.retreat).map((p) => ({ p, d: hyp(p.x - x, p.y - y) })).sort((a, b) => a.d - b.d);
+    const jc = w.D.filter((p) => free(p) && !p.retreat).map((p) => ({ p, d: hyp(p.x - x, p.y - y) })).sort((a, b) => a.d - a.p.jackal * 2 - (b.d - b.p.jackal * 2)); // the poacher goes
     const reach = w.userDefending ? (w.dcall.compete || w.jackalNext ? 6 : 0) : 4;
     const jack = jc.find((c) => c.d < reach && c.p.ground <= 0);
     if (jack) { jack.p.role = 'toRuck'; ruck.jackalCand = jack.p.id; }
@@ -536,7 +557,8 @@
     }
     // jackal: on the ball before your support arrives
     if (R.jackal != null && !R.att.length && w.t - R.jackalT > 1.2) {
-      const pJ = ((w.userDefending ? 0.36 : w.opp.jackal) + (R.jackalBonus || 0)) * (R.secure ? 0.5 : 1);
+      const jk = w.players[R.jackal];
+      const pJ = ((w.userDefending ? 0.36 : w.opp.jackal) + (R.jackalBonus || 0)) * (R.secure ? 0.5 : 1) * (jk ? 0.45 + 0.85 * jk.jackal : 1);
       if (r() < pJ) {
         if (w.userDefending) w.stats.dTurnovers++;
         say(w, 'JACKAL! Their 7 is over the ball before your support arrives.', 'bad');
@@ -684,7 +706,7 @@
         const t = kickPassTarget(w, h, side);
         if (t) o[k] = { ok: true, kind: 'kick', to: { x: Math.min(t.x + 4, 108), y: t.y }, who: t.num };
       }
-      if (goalProb(h.x, h.y, true) >= 0.15) o.drop = { ok: true, kind: 'kick', to: { x: 100, y: 35 }, pct: goalProb(h.x, h.y, true) };
+      { const dp = goalProb(h.x, h.y, true) * (0.25 + 0.8 * h.kick); if (dp >= 0.15) o.drop = { ok: true, kind: 'kick', to: { x: 100, y: 35 }, pct: dp }; }
     }
     if (100 - h.x > 6) o.grubber = { ok: true, kind: 'kick', to: { x: Math.min(h.x + 16, 109), y: h.y } };
     if (!atBase && 100 - h.x > 4) o.chip = { ok: true, kind: 'kick', to: chipSpot(w, h) };
@@ -707,7 +729,7 @@
     return { x: Math.min(h.x + 50, 90), y: tY === 0 ? 5 : 65 };
   }
   function longSpot(w, h) {
-    const dist = h.fwd && !(w.pending && w.pending.kind === 'ruck') ? 28 : 40;
+    const dist = Math.round(kickRange(w, h) * 0.78);
     const lx = Math.min(h.x + dist, 104);
     let best = 35, bs = -1;
     for (const y of [10, 22, 35, 48, 60]) {
@@ -731,14 +753,14 @@
   // ---------- actions ----------
   // Aimed kick: clamp the cursor spot to the kicker's range and keep it in play.
   function aimSpot(w, h, aim) {
-    const range = h.fwd && !(w.pending && w.pending.kind === 'ruck') ? 32 : 52;
+    const range = kickRange(w, h);
     let dx = aim.x - h.x, dy = aim.y - h.y;
     if (dx < -5) dx = -5;
     const d = hyp(dx, dy);
     if (d > range) { dx *= range / d; dy *= range / d; }
     return { x: clamp(h.x + dx, -2, 108), y: clamp(h.y + dy, 2, 68) };
   }
-  function kickRange(w, h) { return h.fwd && !(w.pending && w.pending.kind === 'ruck') ? 32 : 52; }
+  function kickRange(w, h) { return Math.round(22 + 34 * (h.kick != null ? h.kick : 0.8)); }
 
   function act(w, id, aim) {
     const o = options(w)[id];
@@ -857,6 +879,19 @@
 
   function kick(w, h, kind, to, dur, apex, target) {
     markKickOffside(w, h);
+    // the kicker's foot: a 10 lands it where he wants; a prop... doesn't
+    if (kind !== 'drop' && h.kick != null) {
+      const sk = h.kick, d0 = hyp(to.x - h.x, to.y - h.y), r = w.rng;
+      const err = (1 - sk) * (0.15 + d0 * 0.035);
+      to = { x: to.x + (r() - 0.5) * 2 * err * (kind === 'chip' ? 3 : 4), y: to.y + (r() - 0.5) * 2 * err * 4 };
+      if (r() < (1 - sk) * 0.3) { // shanked
+        const f = 0.45 + r() * 0.3;
+        to = { x: h.x + (to.x - h.x) * f, y: clamp(h.y + (to.y - h.y) * f + (r() < 0.5 ? -1 : 1) * (6 + r() * 10), -1, 71) };
+        say(w, 'Shanked it! #' + h.num + ' slices the kick.', h.team === 'A' && !w.userDefending ? 'bad' : 'good');
+      }
+      to.x = clamp(to.x, h.x - 6, 110);
+      if (kind !== 'touch') to.y = clamp(to.y, 1, 69);
+    }
     w.ball.state = 'air';
     w.ball.air = { kind, from: { x: h.x, y: h.y }, to: { x: to.x, y: to.y }, t0: w.t, dur, apex, kicker: h.id, kickerX: h.x, target: target ? target.id : null };
     w.ball.holder = -1;
@@ -885,7 +920,8 @@
     markKickOffside(w, h);
     w.ball.state = 'loose'; w.ball.holder = -1;
     w.ball.x = h.x + 0.8; w.ball.y = h.y; w.ball.h = 0;
-    w.ball.vx = 12 + w.rng() * 3; w.ball.vy = (w.rng() - 0.5) * 3;
+    const sk = h.kick != null ? h.kick : 0.8;
+    w.ball.vx = 8 + sk * 5 + w.rng() * 3; w.ball.vy = (w.rng() - 0.5) * (3 + (1 - sk) * 9); // a forward's grubber goes anywhere
     w.ball.lastKick = { by: 'A', x: h.x, bounced: true, kind: 'grubber' };
     w.ball.hopAt = w.t + 0.3; w.ball.hopSaid = false;
     w.ball.looseT = w.t; w.ball.ignore = h.id; w.ball.ignoreUntil = w.t + 0.6;
@@ -898,7 +934,7 @@
     say(w, 'Grubber through the line!', 'neutral');
   }
   function dropGoal(w, h) {
-    const p = goalProb(h.x, h.y, true);
+    const p = goalProb(h.x, h.y, true) * (h.kick != null ? 0.25 + 0.8 * h.kick : 1);
     kick(w, h, 'drop', { x: 101, y: 35 }, 1.1, 6, null);
     if (w.ball.state === 'air') w.ball.air.prob = p;
   }
@@ -934,7 +970,8 @@
           const close = hyp(t.x - b.x, t.y - b.y) < 3.5 && free(t);
           let near = 0;
           for (const d of w.D) if (free(d) && hyp(d.x - t.x, d.y - t.y) < 1.2) near = 1;
-          const pErr = (a.type === 'wide' ? 0.03 : a.type === 'mid' ? 0.018 : 0.01) + Math.min(0.04, a.press * 0.02) + near * 0.03 + w.fatigue * 0.02;
+          const ps = w.players[a.kicker] || t;
+          const pErr = ((a.type === 'wide' ? 0.03 : a.type === 'mid' ? 0.018 : 0.01) * (1 + (0.85 - ps.hands) * (a.type === 'wide' ? 4 : 2.5)) + Math.min(0.04, a.press * 0.02) + near * 0.03 + w.fatigue * 0.02) * (1 + (0.75 - t.hands) * 1.4);
           if (!close || r() < pErr) {
             w.stats.knockOns++;
             say(w, close ? 'KNOCK-ON! Spilled under pressure.' : 'Pass goes to ground — knock-on.', 'bad');
@@ -1078,6 +1115,17 @@
   }
 
   // ---------- contact ----------
+  // How much a carrier/tackler pairing shifts the tackle odds (+ = more likely made).
+  // Good tacklers tackle; elusive runners in space get away; a big man running at a small one carries him;
+  // and a quick back with room is very hard for a forward to lay a hand on.
+  function matchup(h, tk, hv, chasing, helpers) {
+    let m = (tk.tackle - 0.72) * 0.45;
+    const space = clamp((hv - 3) / 4, 0, 1) * (helpers ? 0.5 : 1);
+    m -= (h.evade - 0.5) * 0.2 * space;
+    m -= clamp((h.maxV - tk.maxV) * 0.045, -0.06, 0.14) * space * (chasing ? 1.5 : 1);
+    m -= (h.power - tk.power) * 0.14; // big on small carries him; small on big gets swallowed
+    return m + 0.05;
+  }
   function contact(w, dt) {
     const h = holder(w);
     if (!h || h.team !== 'A') return;
@@ -1140,12 +1188,13 @@
     const chasing = tk.x < h.x - 0.3;
     let helpers = 0;
     for (const d of w.D) if (d !== tk && free(d) && hyp(d.x - h.x, d.y - h.y) < 2.6) helpers++;
-    let p = w.opp.tackle + 0.06 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (hv > 6.5 ? 0.05 : 0) - (chasing ? 0.25 : 0) - (!h.fwd && tk.fwd ? 0.06 : 0);
+    let p = w.opp.tackle + 0.06 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (hv > 6.5 ? 0.05 : 0) - (chasing ? 0.25 : 0);
     if (c && c.pick) p += 0.08;
     if (c && c.burstUntil > w.t) p -= h.fwd ? 0.08 : 0.15;
     if (w.userDefending) p = 0.87 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (chasing ? 0.25 : 0) - (c && c.burstUntil > w.t ? 0.12 : 0) + ({ chop: 0.06, smash: -0.07 }[tt] || 0) + (bigHit ? 0.06 : 0)
       + ({ passive: 0.03, balanced: 0, aggressive: -0.04 }[w.dcall.aggr] || 0)
       + (tk.shoot && tk.shoot.target === h.id && tk.shoot.good ? 0.12 : 0);
+    p += matchup(h, tk, hv, chasing, helpers);
     p -= (1 - defGas(w) / 100) * 0.1; // tired legs miss tackles
     spendGas(w, 0.6);
     if (r() < clamp(p, 0.3, 0.96)) {
@@ -1155,6 +1204,7 @@
       if (tt === 'smash') pDom = Math.max(0.35, pDom * 2);
       if (tt === 'chop') pDom *= 0.5;
       if (w.userDefending) pDom *= { passive: 0.6, balanced: 1, aggressive: 1.5 }[w.dcall.aggr] || 1;
+      pDom = clamp(pDom + (tk.power - h.power) * 0.35, 0, 0.95); // size tells in the collision
       if (bigHit) { pDom = Math.max(0.6, pDom * 2); say(w, 'BIG HIT! #' + tk.num + ' times it perfectly!', 'good'); }
       // a well-timed shoot: man and ball — he's hit as he catches it
       if (w.userDefending && tk.shoot && tk.shoot.target === h.id && tk.shoot.good) {
@@ -1178,7 +1228,7 @@
       // offload in the tackle
       if (c && c.offload && !dominant) {
         const sup = w.A.filter((q) => q !== h && free(q) && hyp(q.x - h.x, q.y - h.y) < 4 && q.x <= h.x + 0.5).sort((a2, b2) => hyp(a2.x - h.x, a2.y - h.y) - hyp(b2.x - h.x, b2.y - h.y))[0];
-        if (sup && r() < (h.fwd ? 0.5 : 0.62)) {
+        if (sup && r() < 0.28 + 0.28 * h.hands + 0.12 * h.power) {
           tk.ground = 1.0;
           w.stats.offloads++;
           say(w, 'OFFLOAD! #' + h.num + ' gets the ball away to #' + sup.num + '.', 'good');
@@ -1193,7 +1243,7 @@
           return stopPlay(w, { type: 'turnover', x: h.x, y: h.y, why: 'Knock-on' });
         }
       }
-      let fall = dominant ? -0.6 - r() * 0.6 : (h.fwd ? 1.3 : 0.9) * clamp(hv / 6, 0.3, 1.2) + r() * 0.7 + (c && c.pick ? 0.5 : 0);
+      let fall = dominant ? -0.6 - r() * 0.6 : (0.6 + h.power) * (1 + Math.max(0, h.power - tk.power)) * clamp(hv / 6, 0.3, 1.2) + r() * 0.7 + (c && c.pick ? 0.5 : 0);
       const nx = h.x + fall;
       tk.ground = 1.0;
       if (nx >= 100) {
@@ -1367,7 +1417,7 @@
     const bodies = w.D.filter((p) => free(p) && !p.retreat && p.role !== 'bf').sort((a, c) => hyp(a.x - R.x, a.y - R.y) - hyp(c.x - R.x, c.y - R.y)).slice(0, jackal ? 1 : 2);
     bodies.forEach((p) => { p.x = R.x + 0.7; p.y = R.y + (r() - 0.5); p.bound = true; R.def.push(p.id); });
     if (r() < 0.06) { flashT(w, false, (jackal ? 'Jackal' : 'Counter-ruck') + ' off your feet — PENALTY against you.'); stopPlay(w, { type: 'penalty_us', x: R.x, y: R.y, why: 'off feet at the ruck' }); return true; }
-    const pWin = (early ? 0.13 : 0.04) + (quick ? 0.05 : 0) + (jackal ? 0.02 : 0);
+    const pWin = ((early ? 0.13 : 0.04) + (quick ? 0.05 : 0) + (jackal ? 0.02 : 0)) * (bodies[0] ? (jackal ? 0.45 + 0.85 * bodies[0].jackal : 0.6 + 0.5 * bodies[0].power) : 1);
     if (r() < pWin) {
       w.stats.dTurnovers++;
       if (jackal) { flashT(w, true, 'JACKAL! #' + (bodies[0] ? bodies[0].num : '') + ' gets his hands on it — PENALTY to you!'); stopPlay(w, { type: 'penalty_them', x: R.x, y: R.y, why: 'holding on' }); }
@@ -1672,6 +1722,6 @@
     goalProbSpot, bestBack, setupGoalKick, moveGoalKick,
     createWorld, step, options, act, aimSpot, kickRange, defOptions, applyPlay, setRuns, previewPlay, defCall,
     setupRuck, setupCatch, setupTap, setupLineout, lineoutThrow, setupScrum, scrumBall,
-    goalProb, convProb, makeRng, holder, defGas, DEF_SYSTEMS,
+    goalProb, convProb, makeRng, holder, defGas, PROFILE, DEF_SYSTEMS,
   };
 });
