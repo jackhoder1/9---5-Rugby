@@ -317,7 +317,24 @@
         continue;
       }
       let tx = p.slotX + shiftX, ty = p.slotY;
-      if (!inRuck && f) tx = Math.min(tx, f.x - 1); // stay onside / behind the ball
+      if (!inRuck && f) {
+        // hold DEPTH: a staggered line behind the ball, deeper the further out you are (forwards flatter)
+        const lat = Math.abs(ty - f.y);
+        const depth = p.fwd ? 2.5 + Math.min(2, lat * 0.08) : 3.5 + Math.min(4, lat * 0.15);
+        // and come ONTO it: when the ball is going forward the whole line runs with it at pace
+        const pace = h && h.team === 'A' ? Math.max(0, h.vx) : w.ball.state === 'air' && w.ball.air.kind === 'pass' ? 5 : 0;
+        if (pace > 2.5) {
+          // aim where the ball will be in ~0.4s, minus your depth: you keep pace but never get flat or in front
+          moveTo(p, Math.min(f.x + pace * 0.4 - depth, f.x - 2), ty, clamp(pace / p.maxV + 0.05, 0.5, 0.95), true);
+          continue;
+        }
+        tx = Math.min(tx, f.x - depth);
+      }
+      // ball's at the base: backs start their run from depth so they hit the pass at pace
+      if (inRuck && w.ruck && w.ruck.available && !p.fwd && p.num !== 9 && p.slotX && p.x >= p.slotX - 1.5) {
+        moveTo(p, Math.min(p.slotX + 3.5, w.ruck.x - 2.5), ty, 0.55, true);
+        continue;
+      }
       moveTo(p, tx, ty, inRuck ? 0.85 : 0.75);
     }
     if (h && h.team === 'A') carrierAI(w, h);
