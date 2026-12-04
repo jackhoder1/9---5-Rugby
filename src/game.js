@@ -152,7 +152,6 @@
     try { localStorage.setItem('bk_forms', JSON.stringify(forms)); } catch (e) { /* no storage */ }
     const info = def ? Sim.DEF_SYSTEMS[forms.def] : Sim.ATK_FORMS[forms.atk];
     flash((def ? 'DEFENCE: ' : 'ATTACK: ') + info.name, '');
-    M.events.push({ text: info.name + ' — ' + info.info, tone: 'neutral' });
     beep(600, 0.05);
     logE('you', { formation: forms[key], side: key });
   }
