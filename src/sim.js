@@ -82,6 +82,7 @@
         sys: str > 0.6 ? 'rush' : 'drift',
       },
       fatigue: 0, phase: 0, clockRed: false,
+      gas: { us: 100, them: 100 }, // each side's defensive energy: every metre, tackle and contest costs; comes back slowly
       userDefending: false, dpending: null, queued: null,
       dcall: { sys: 'drift', aggr: 'balanced', compete: false, shift: 0, bf: 0 },
       stats: { lineBreaks: 0, tacklesBeaten: 0, rucks: 0, ruckTime: 0, passes: 0, knockOns: 0, intercepts: 0, offloads: 0,
@@ -208,8 +209,8 @@
       if (p.bound) { p.vx = 0; p.vy = 0; continue; }
       const dx = p.tx - p.x, dy = p.ty - p.y, d = hyp(dx, dy);
       let maxV = p.spd * (p.team === 'A' && p.fwd ? 1 - w.fatigue * 0.2 : 1);
-      // INTENSITY (hold Space on defence): your whole team runs harder — line speed, chasing, folding, getting back onside
-      if (w.intense && w.userDefending && p.team === 'D') maxV *= 1.14;
+      // a tired defence is a slow defence; INTENSITY (hold Space on defence) buys speed with gas
+      if (p.team === 'D') { maxV *= 0.88 + 0.12 * defGas(w) / 100; if (w.intense && w.userDefending) maxV *= 1.14; }
       const want = d > 0.05 ? (p.through ? maxV : Math.min(maxV, d * 2.5)) : 0;
       const dvx = (d > 0.05 ? (dx / d) * want : 0) - p.vx, dvy = (d > 0.05 ? (dy / d) * want : 0) - p.vy;
       const dv = hyp(dvx, dvy), acc = 7 * dt;
@@ -485,6 +486,7 @@
     const d = openDirAt(y);
     w.mode = 'ruck'; w.pending = null; w.carrier = null; w.script = null; w.chaseTo = null;
     w.phase++; w.stats.rucks++;
+    spendGas(w, 1.2 + Math.min(1.5, w.phase * 0.15)); // phase after phase wears a defence down
     w.fatigue = clamp(w.fatigue + 0.025);
     w.ball.state = 'ruck'; w.ball.holder = -1; w.ball.x = x - 0.3; w.ball.y = y; w.ball.h = 0;
     carrier.ground = 99; carrier.x = x - 0.3; carrier.y = y; carrier.vx = carrier.vy = 0;
@@ -868,7 +870,7 @@
     w.tPlay = w.t;
     // charge-down: your line pushing up (hold →) gets a man at the kicker; or anyone right on top of him
     const pushing = w.userDefending && w.ctrl && w.ctrl.fwd > 0;
-    for (const d of w.D) if (free(d) && ((pushing && d.role !== 'bf' && hyp(d.x - h.x, d.y - h.y) < 5 && w.rng() < (w.intense ? 0.3 : 0.2)) || (d.charge > w.t && hyp(d.x - h.x, d.y - h.y) < 3.2 && w.rng() < 0.55) || (hyp(d.x - h.x, d.y - h.y) < 1.6 && d.x > h.x && w.rng() < 0.3))) {
+    for (const d of w.D) if (free(d) && ((pushing && d.role !== 'bf' && hyp(d.x - h.x, d.y - h.y) < 5 && w.rng() < 0.2) || (d.charge > w.t && hyp(d.x - h.x, d.y - h.y) < 3.2 && w.rng() < 0.55) || (hyp(d.x - h.x, d.y - h.y) < 1.6 && d.x > h.x && w.rng() < 0.3))) {
       if (w.userDefending) w.stats.dTurnovers++;
       say(w, 'CHARGED DOWN!', 'bad');
       w.ball.state = 'loose'; w.ball.x = h.x + 1; w.ball.y = h.y; w.ball.vx = -3 + w.rng() * 2; w.ball.vy = (w.rng() - 0.5) * 6; w.ball.h = 0; w.ball.lastKick = null;
@@ -1122,7 +1124,8 @@
     if (w.userDefending) p = 0.87 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (chasing ? 0.25 : 0) - (c && c.burstUntil > w.t ? 0.12 : 0) + ({ chop: 0.06, smash: -0.07 }[tt] || 0) + (bigHit ? 0.06 : 0)
       + ({ passive: 0.03, balanced: 0, aggressive: -0.04 }[w.dcall.aggr] || 0)
       + (tk.shoot && tk.shoot.target === h.id && tk.shoot.good ? 0.12 : 0);
-    if (w.userDefending && w.intense) p += 0.07; // intensity: they hit harder
+    p -= (1 - defGas(w) / 100) * 0.1; // tired legs miss tackles
+    spendGas(w, 0.6);
     if (r() < clamp(p, 0.3, 0.96)) {
       if (w.userDefending) w.stats.dTackles++;
       const closing = (tk.vx * (h.x - tk.x) + tk.vy * (h.y - tk.y)) / Math.max(0.3, hyp(h.x - tk.x, h.y - tk.y));
@@ -1130,7 +1133,6 @@
       if (tt === 'smash') pDom = Math.max(0.35, pDom * 2);
       if (tt === 'chop') pDom *= 0.5;
       if (w.userDefending) pDom *= { passive: 0.6, balanced: 1, aggressive: 1.5 }[w.dcall.aggr] || 1;
-      if (w.userDefending && w.intense) pDom *= 1.4;
       if (bigHit) { pDom = Math.max(0.6, pDom * 2); say(w, 'BIG HIT! #' + tk.num + ' times it perfectly!', 'good'); }
       // a well-timed shoot: man and ball — he's hit as he catches it
       if (w.userDefending && tk.shoot && tk.shoot.target === h.id && tk.shoot.good) {
@@ -1336,6 +1338,7 @@
   function counterRuck(w, took) {
     const R = w.ruck, r = w.rng;
     R.countered = true;
+    spendGas(w, 2);
     const quick = took < 1.2, early = R.att.length < 2 && w.t - R.t0 < 1.6;
     const jackal = w.dcall.compete;
     const bodies = w.D.filter((p) => free(p) && !p.retreat && p.role !== 'bf').sort((a, c) => hyp(a.x - R.x, a.y - R.y) - hyp(c.x - R.x, c.y - R.y)).slice(0, jackal ? 1 : 2);
@@ -1400,6 +1403,26 @@
   }
 
   // ---------- step ----------
+  // ---------- defensive gas ----------
+  const gasKey = (w) => (w.userDefending ? 'us' : 'them');
+  function defGas(w) { return w.gas ? w.gas[gasKey(w)] : 100; }
+  function spendGas(w, n) { if (w.gas) { const k = gasKey(w); w.gas[k] = clamp(w.gas[k] - n, 0, 100); } }
+  // every metre the defence runs costs; holding intensity costs a lot; the attacking side gets a little back
+  function burnGas(w, dt) {
+    if (!w.gas) return;
+    let work = 0, n = 0;
+    for (const p of w.D) { if (p.ground > 0 || p.bound) continue; const v = hyp(p.vx, p.vy) / Math.max(5, p.maxV); work += v * v; n++; }
+    work = n ? work / n : 0;
+    let burn = work * 1.0;
+    const C = w.userDefending ? w.ctrl : null;
+    if (C && C.fwd > 0) burn += 0.35;
+    if (C && C.lat) burn += 0.15;
+    if (w.intense && w.userDefending) burn += 5;
+    const dk = gasKey(w), ak = dk === 'us' ? 'them' : 'us';
+    w.gas[dk] = clamp(w.gas[dk] - burn * dt, 0, 100);
+    w.gas[ak] = clamp(w.gas[ak] + 0.45 * dt, 0, 100);
+    if (w.gas[dk] <= 0) w.intense = false;
+  }
   function step(w, dt) {
     if (w.mode === 'stopped' || w.mode === 'idle') return;
     w.t += dt;
@@ -1408,6 +1431,7 @@
     aiAttack(w);
     aiDefence(w);
     integrate(w, dt);
+    burnGas(w, dt);
     if (w.mode === 'ruck' && w.ruck) ruckUpdate(w);
     if (w.mode === 'maul' && w.maul) maulUpdate(w, dt);
     if (w.mode === 'stopped') return;
@@ -1625,6 +1649,6 @@
     goalProbSpot, bestBack, setupGoalKick, moveGoalKick,
     createWorld, step, options, act, aimSpot, kickRange, defOptions, applyPlay, setRuns, previewPlay, defCall,
     setupRuck, setupCatch, setupTap, setupLineout, lineoutThrow, setupScrum, scrumBall,
-    goalProb, convProb, makeRng, holder, DEF_SYSTEMS,
+    goalProb, convProb, makeRng, holder, defGas, DEF_SYSTEMS,
   };
 });

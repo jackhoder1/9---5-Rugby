@@ -61,6 +61,8 @@
 
   // Ball is dead: run `fn` unless the half is over.
   function dead(m, fn) {
+    // a breather while the ball is dead
+    if (m.w.gas) for (const k of ['us', 'them']) m.w.gas[k] = Math.min(100, m.w.gas[k] + 4);
     if (m.clock >= halfEnd(m)) { m.next = () => endHalf(m); return; }
     m.next = fn;
   }
@@ -69,7 +71,7 @@
   function endHalf(m) {
     if (m.half === 1) {
       say(m, 'HALF TIME  ' + m.score.us + ' - ' + m.score.them, 'whistle');
-      m.half = 2; m.clock = HALF; m.w.fatigue = 0;
+      m.half = 2; m.clock = HALF; m.w.fatigue = 0; m.w.gas = { us: 100, them: 100 };
       say(m, 'Second half. You kick off.', 'neutral');
       restartPanel(m);
     } else {

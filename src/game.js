@@ -51,9 +51,10 @@
   let hoverId = null;
   let bookOpen = false, bookTab = 'plays', bookSel = null, bookHover = null;
   let aiming = false, aimPt = null; // Kick: aim with the cursor
-  // Defence INTENSITY: hold SPACE (or the INTENSITY box) and your team runs and hits harder; drains a bar that refills
-  const FOCUS_DRAIN = 20, FOCUS_REGEN = 7; // per real second (full bar ≈ 5s of intensity, ≈ 14s to refill)
-  let focus = 100, focusHeld = false;
+  // Defence GAS: the bar is your defence's energy (M.w.gas.us, run by the sim). Every metre, tackle and ruck
+  // costs some; hold SPACE (or the bar) for INTENSITY = faster legs, burns it fast. It comes back slowly.
+  let focusHeld = false;
+  const gasUs = () => (M && M.w && M.w.gas ? M.w.gas.us : 100);
   const arrows = { up: false, down: false, left: false, right: false };
   // Space on defence: every press is a tap (big hit / ruck mash); held past HOLD_MS it becomes intensity
   const HOLD_MS = 200;
@@ -67,7 +68,7 @@
       else beep(240, 0.03);
     }
   }
-  const focusing = () => focusHeld && focus > 0 && DEF() && !M.panel && !M.next;
+  const focusing = () => focusHeld && gasUs() > 0 && DEF() && !M.panel && !M.next;
   let drawRuns = {};       // id -> [[x,y]]
   let drag = null;
   let panelOpenedAt = 0;
@@ -83,7 +84,7 @@
     settings.sound = $('optSound').checked;
     settings.live = $('optDef').value === 'live';
     M = Match.create({ oppStrength: settings.opp, length: settings.length, liveDefence: settings.live });
-    focus = 100; focusHeld = false;
+    focusHeld = false;
     M.teams.us = 'NINE-FIVE';
     $('feed').innerHTML = '';
     closeBook();
@@ -139,12 +140,14 @@
       if (D.shift) h += chip('', 'SHIFT', D.shift < 0 ? '↑' : '↓');
       h += chip(D.aggr === 'aggressive' ? 'r' : 'y', 'TACKLE', D.aggr === 'aggressive' ? 'SMASH' : 'CHOP');
       h += chip('', 'THEIR PHASE', w.phase);
+      h += gasChip('YOUR D', w.gas.us, true);
       h += chip('', 'TACKLES', w.stats.dTackles + ' MADE / ' + w.stats.dMissed + ' MISSED');
       const off = w.A.filter((p) => p.ground <= 0 && w.ruck && p.x > w.ruck.x + 1).length;
       void off;
     } else if (w.mode !== 'idle') {
       h += chip(w.opp.sys === 'rush' ? 'y' : '', 'DEFENCE', Sim.DEF_SYSTEMS[w.opp.sys].name);
       h += chip('', 'PHASE', w.phase);
+      h += gasChip('THEIR D', w.gas.them);
       if (w.lastRuckSpeed) { const rs = w.lastRuckSpeed; h += chip(rs < 3 ? 'g' : rs < 5 ? 'y' : 'r', 'RUCK', rs.toFixed(1) + 's ' + (rs < 3 ? 'QUICK' : rs < 5 ? 'OK' : 'SLOW')); }
       h += chip(w.fatigue > 0.6 ? 'r' : w.fatigue > 0.3 ? 'y' : 'g', 'FORWARDS', w.fatigue > 0.6 ? 'GASSED' : w.fatigue > 0.3 ? 'BLOWING' : 'FRESH');
       const off = w.D.filter((p) => p.retreat && p.ground <= 0).length;
@@ -164,14 +167,16 @@
     const w = M.w, b = w.ball;
     return !w.userDefending && b.state === 'air' && b.air.kind === 'pass' && !b.air.scripted && w.players[b.air.target].team === 'A' && !M.panel && !M.next;
   }
+  // tired is red for your D, green for theirs
+  const gasChip = (lbl, g, mine) => chip(g < 30 ? (mine ? 'r' : 'g') : g < 60 ? 'y' : '', lbl, g < 30 ? 'GASSED' : g < 60 ? 'BLOWING' : 'FRESH');
   function updateDefButtons() {
     const w = M.w, D = w.dcall, dp = w.dpending;
     const ok = !M.panel && !M.next && w.mode !== 'idle' && w.mode !== 'stopped';
     const f = focusing();
     $('dbar').classList.toggle('ask', !!dp);
     $('dbar').classList.toggle('focusing', f);
-    $('focusFill').style.transform = 'scaleX(' + (focus / 100).toFixed(3) + ')';
-    $('focusBox').classList.toggle('low', focus < 25);
+    $('focusFill').style.transform = 'scaleX(' + (gasUs() / 100).toFixed(3) + ')';
+    $('focusBox').classList.toggle('low', gasUs() < 25);
     document.querySelectorAll('#dbar button').forEach((b) => {
       const id = b.dataset.id;
       if (!id) return;
@@ -383,7 +388,7 @@
     if (bookOpen && /^[1-9]$/.test(k)) { bookSel = +k - 1; renderBook(); return; }
     if (bookOpen && k === 'enter') return runSelected();
     if (DEF()) {
-      // SPACE: tap = big hit as he runs into you / mash at a ruck to contest; hold = focus. Arrows steer the whole line.
+      // SPACE: tap = big hit as he runs into you / mash at a ruck to contest; hold = intensity. Arrows steer the whole line.
       if (k === ' ') { e.preventDefault(); if (!e.repeat) { spaceDown = true; spaceAt = performance.now(); spaceTap(); } return; }
       const ak = { arrowup: 'up', arrowdown: 'down', arrowleft: 'left', arrowright: 'right' }[k];
       if (ak) { e.preventDefault(); arrows[ak] = true; return; }
@@ -544,14 +549,11 @@
       if (aiming && !Sim.options(w).kick.ok) aiming = false;
       // on defence the arrows steer the whole line (screen directions: the attack comes from the right,
       // so → = push up / driving tackles, ← = sit back / safe tackles, ↑/↓ = shift the line)
-      if (spaceDown && !focusHeld && focus > 0 && performance.now() - spaceAt >= HOLD_MS) focusHeld = true;
+      if (spaceDown && !focusHeld && gasUs() > 0 && performance.now() - spaceAt >= HOLD_MS) focusHeld = true;
       w.ctrl = w.userDefending ? { fwd: (arrows.right ? 1 : 0) - (arrows.left ? 1 : 0), lat: (arrows.down ? 1 : 0) - (arrows.up ? 1 : 0) } : null;
-      // intensity (hold Space): faster legs, harder hits — no slow-mo
+      // intensity (hold Space): faster legs only, paid for in gas (the sim burns it) — no slow-mo
       w.intense = focusing();
-      if (w.intense) {
-        focus = Math.max(0, focus - FOCUS_DRAIN * rdt);
-        if (focus <= 0) { focusHeld = false; flash('OUT OF GAS', 'bad'); }
-      } else focus = Math.min(100, focus + FOCUS_REGEN * rdt * (M.next || M.panel ? 2 : 1));
+      if (focusHeld && gasUs() <= 0) { focusHeld = false; flash('OUT OF GAS', 'bad'); }
       if (M.panel || M.next || bookOpen || aiming) target = 0;
       else if (w.userDefending) target = 1; // defence always runs at full speed
       else if (w.pending && !w.userDefending) { target = settings.think; if (w.pending.kind === 'contact') scale = Math.min(scale, 0.2); } // the hit is close: brake hard
