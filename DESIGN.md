@@ -40,7 +40,7 @@ You play **both ways**: you call the attack when you have the ball and the defen
 | Mark | M | Clean catch from their kick inside your 22 |
 | Burst | Shift / J | Once per carry: +18% pace for 1.6s and a step (tackle −15%, −8% for forwards) |
 | Offload | O | Carry with the ball free: if he's tackled (not dominantly) with support within 4m, 62% (backs) / 50% (forwards) he gets it away; 15% of the failures go to ground |
-| Kick | K | Always on: long kick (40m, 28m for a forward) into the channel furthest from their defenders |
+| Kick | K | Always on. Press it, then **aim with the cursor** and click (range 52m, 32m for a forward; the dashed circle shows it). K again = auto-kick into the channel furthest from their defenders. Esc / right-click cancels |
 | Chip | H | Short kick over the line; the kicker chases his own kick |
 | Set Play | S | At the base of a ruck, scrum or lineout |
 
@@ -63,7 +63,7 @@ While you think, the world keeps creeping at about 4% speed in Slow-mo crawl mod
 
 ### Set plays (S)
 
-- **Playbook**: Crash Ball 12, 10 Loop, Switch 13, Miss 12, Out the Back, Blindside Wrap. Selecting one previews the runner lines (blue) and the pass chain (gold). Run it and the passes happen automatically; the last receiver gets your next decision.
+- **Playbook**: Crash Ball 12, 10 Loop, Switch 13, Miss 12, Out the Back, Blindside Wrap. **Hovering** a play previews its runner lines (blue) and pass chain (gold) on the pitch; click to select, Enter or double-click to run. Run it and the passes happen automatically; the last receiver gets your next decision.
 - **Draw it up**: drag any blue player to draw his run. The runs start the moment the ball leaves the base, and then you choose the pass or kick yourself. **Save to playbook** stores the drawn play in your browser, relative to the ruck and the open side, so it works anywhere on the pitch.
 
 ### Defence mode (you defend)
@@ -79,7 +79,7 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 | Shooter | F | Your second-last defender jumps the passing lane: 70% intercept on a wide pass that goes near him, but he leaves a hole if they hold the ball |
 | Tackle: Chop / Smash / Choke / Jackal | 1–4 | Asked as their carrier closes (<6m). **Chop** +6% success, half the dominance. **Smash** −7% success, ≥35% dominant, 6% high-tackle penalty. **Choke** −3%, then 22–32% held up = turnover scrum. **Jackal** sets up a +22% steal at the next ruck |
 
-Defensive decision points: each of their rucks or set pieces (**line call**), and each carry about to reach your line (**tackle call**). If you don't choose a tackle before contact, it's a chop. Their lineouts let you choose where to contest, guided by a "hooker eyeing" tell that is right 65% of the time; contesting the right zone cuts their win rate by about a third. At their scrums you choose shove or hold.
+Defensive decision points: each of their rucks or set pieces (**line call**), and each carry about to reach your line (**tackle call**). If you don't choose a tackle before contact, your man is **caught flat-footed**: −14% tackle success. Defensive decisions use a light slow-mo (35% speed; 15% in Chess mode, 50% in Slow-mo) so defence stays fast. Their lineouts let you choose where to contest, guided by a "hooker eyeing" tell that is right 65% of the time; contesting the right zone cuts their win rate by about a third. At their scrums you choose shove or hold.
 
 "Their attack: Simulated" on the title screen brings back the one-line summaries if you only want to attack.
 

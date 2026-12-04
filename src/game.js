@@ -49,7 +49,8 @@
   let holdUntil = 0;       // real-time hold before advancing a dead ball
   let cam = { x: 50, y: 35, z: 1.0 };
   let hoverId = null;
-  let bookOpen = false, bookTab = 'plays', bookSel = null;
+  let bookOpen = false, bookTab = 'plays', bookSel = null, bookHover = null;
+  let aiming = false, aimPt = null; // Kick: aim with the cursor
   let drawRuns = {};       // id -> [[x,y]]
   let drag = null;
   let panelOpenedAt = 0;
@@ -193,8 +194,19 @@
     if (id === 'mark') { if (markAvailable()) { Match.callMark(M); beep(700, 0.06); } return; }
     const o = Sim.options(M.w)[id];
     if (!o || !o.ok) return;
+    if (id === 'kick') {
+      if (!aiming) { aiming = true; aimPt = aimPt || { x: o.to.x, y: o.to.y }; beep(520, 0.04); return; }
+      return fireKick(null); // K again = kick to the default spot
+    }
     if (Object.keys(drawRuns).length) { Sim.setRuns(M.w, drawRuns); drawRuns = {}; }
+    aiming = false;
     if (Match.act(M, id)) { beep(660, 0.05); hoverId = null; }
+  }
+  function fireKick(pt) {
+    aiming = false;
+    if (Object.keys(drawRuns).length) { Sim.setRuns(M.w, drawRuns); drawRuns = {}; }
+    if (Match.act(M, 'kick', pt)) beep(660, 0.05);
+    aimPt = null;
   }
   document.querySelectorAll('#bar button, #dbar button').forEach((b) => {
     b.addEventListener('click', () => press(b.dataset.id));
@@ -243,7 +255,7 @@
     $('book').classList.remove('hidden');
     renderBook();
   }
-  function closeBook() { bookOpen = false; drag = null; $('book').classList.add('hidden'); }
+  function closeBook() { bookOpen = false; drag = null; bookHover = null; $('book').classList.add('hidden'); }
   function renderBook() {
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === bookTab));
     $('tabPlays').classList.toggle('hidden', bookTab !== 'plays');
@@ -254,12 +266,17 @@
       b.className = 'copt' + (bookSel === i ? ' sel' : '');
       b.innerHTML = '<span><span class="k">' + (i + 1) + '</span> ' + p.name + '</span>';
       b.onclick = () => { bookSel = i; renderBook(); };
+      b.onmouseenter = () => { bookHover = i; showPlayDesc(); };
+      b.onmouseleave = () => { if (bookHover === i) { bookHover = null; showPlayDesc(); } };
       b.ondblclick = () => { bookSel = i; runSelected(); };
       list.appendChild(b);
     });
     $('btnRunPlay').disabled = bookSel == null;
-    const sp = allPlays()[bookSel];
-    $('playDesc').textContent = sp ? sp.desc || 'Your drawn play: runner lines only.' : 'Pick a play to preview it on the pitch.';
+    showPlayDesc();
+  }
+  function showPlayDesc() {
+    const sp = allPlays()[bookHover != null ? bookHover : bookSel];
+    $('playDesc').textContent = sp ? sp.name + ' — ' + (sp.desc || 'Your drawn play: runner lines only.') : 'Hover a play to preview it on the pitch. Click to select, Enter / double-click to run.';
   }
   function runSelected() {
     const p = allPlays()[bookSel]; if (!p) return;
@@ -294,7 +311,15 @@
     const ux = cam.x + (sx - VW / 2) / ppm;
     return { x: DEF() ? 100 - ux : ux, y: cam.y + (sy - VH / 2) / ppm };
   }
+  cv.addEventListener('pointermove', (ev) => { if (aiming) aimPt = toWorld(ev); });
+  cv.addEventListener('contextmenu', (ev) => { if (aiming) { ev.preventDefault(); aiming = false; } });
   cv.addEventListener('pointerdown', (ev) => {
+    if (aiming) {
+      if (ev.button === 2) { aiming = false; return; }
+      const o = M && M.w && Sim.options(M.w).kick;
+      if (!o || !o.ok) { aiming = false; return; }
+      return fireKick(toWorld(ev));
+    }
     if (!bookOpen || bookTab !== 'draw') return;
     const p = toWorld(ev), h = Sim.holder(M.w);
     let best = null, bd = 2.5;
@@ -320,7 +345,8 @@
     if (!M || !$('match').classList.contains('active')) return;
     const k = e.key.toLowerCase();
     if (k === 'p') return togglePause();
-    if (k === 'escape') { if (bookOpen) closeBook(); else togglePause(); return; }
+    if (k === 'escape') { if (aiming) aiming = false; else if (bookOpen) closeBook(); else togglePause(); return; }
+    if (aiming && k === 'enter') return fireKick(aimPt);
     if (M.panel && /^[1-6]$/.test(k)) return choosePanel(+k - 1);
     if (bookOpen && /^[1-9]$/.test(k)) { bookSel = +k - 1; renderBook(); return; }
     if (bookOpen && k === 'enter') return runSelected();
@@ -338,8 +364,10 @@
     if (!paused) {
       const w = M.w;
       let target = 1;
-      if (M.panel || M.next || bookOpen) target = 0;
-      else if ((w.pending && !w.userDefending) || w.dpending) target = settings.think;
+      if (aiming && !Sim.options(w).kick.ok) aiming = false;
+      if (M.panel || M.next || bookOpen || aiming) target = 0;
+      else if (w.dpending) target = settings.think === 0 ? 0.15 : settings.think < 0.1 ? 0.35 : 0.5; // defence: light slow-mo
+      else if (w.pending && !w.userDefending) target = settings.think;
       // ease into slow-mo, snap back out quickly once you have chosen
       const k = target < scale ? 1 - Math.exp(-rdt * 9) : 1 - Math.exp(-rdt * 6);
       scale = lerp(scale, target, k);
@@ -384,6 +412,7 @@
     drawPlayers(w, ppm);
     drawBall(w, ppm);
     drawPreview(w);
+    drawAim(w);
     if (slow > 0.02) {
       g.fillStyle = 'rgba(0,0,0,' + (0.1 * slow).toFixed(3) + ')';
       for (let yy = 0; yy < VH; yy += 4) g.fillRect(0, yy, VW, 1);
@@ -451,8 +480,9 @@
     // queued runs (from a play) and active runs
     for (const p of w.A) if (p.run && p.run.active) { let from = p; for (let i = p.run.i; i < p.run.pts.length; i++) { const pt = { x: p.run.pts[i][0], y: p.run.pts[i][1] }; arrow(from, pt, 'rgba(120,170,255,0.5)', 2, [6, 6]); from = pt; } }
     // play preview in the book
-    if (bookOpen && bookTab === 'plays' && bookSel != null) {
-      const pv = Sim.previewPlay(w, allPlays()[bookSel]);
+    const pvIdx = bookHover != null ? bookHover : bookSel;
+    if (bookOpen && bookTab === 'plays' && pvIdx != null) {
+      const pv = Sim.previewPlay(w, allPlays()[pvIdx]);
       if (pv) {
         pv.runs.forEach((r) => { let from = r.from; r.pts.forEach((pt) => { arrow(from, pt, 'rgba(120,170,255,0.95)', 3, [8, 6]); from = pt; }); });
         pv.passes.forEach((ps) => arrow(ps.from, ps.to, 'rgba(255,210,63,0.95)', 3, [3, 5]));
@@ -503,6 +533,24 @@
     arrow(h, o.to, col, 3, o.kind === 'kick' ? [4, 6] : [10, 6]);
     const [x, y] = S(o.to.x, o.to.y);
     g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 14, 0, Math.PI * 2); g.stroke();
+  }
+
+  function drawAim(w) {
+    const h = Sim.holder(w);
+    if (!aiming || !h || !aimPt) return;
+    const to = Sim.aimSpot(w, h, aimPt);
+    const [hx, hy] = S(h.x, h.y);
+    const ppm = PPM * cam.z;
+    g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 2; g.setLineDash([4, 8]);
+    g.beginPath(); g.arc(hx, hy, Sim.kickRange(w, h) * ppm, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    arrow(h, to, 'rgba(255,255,255,0.95)', 3, [4, 6]);
+    const [x, y] = S(to.x, to.y);
+    g.strokeStyle = COL.gold; g.lineWidth = 3;
+    g.beginPath(); g.arc(x, y, 16, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(x - 24, y); g.lineTo(x + 24, y); g.moveTo(x, y - 24); g.lineTo(x, y + 24); g.stroke();
+    g.font = '12px "Press Start 2P", monospace'; g.fillStyle = COL.gold;
+    g.fillText(Math.round(Math.hypot(to.x - h.x, to.y - h.y)) + 'M', x + 20, y - 18);
+    g.textAlign = 'center'; g.fillText('AIM THE KICK — CLICK TO KICK · K = AUTO · ESC = CANCEL', VW / 2, VH - 24); g.textAlign = 'start';
   }
 
   // ---------- full time ----------

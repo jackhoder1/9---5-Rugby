@@ -653,7 +653,18 @@
   }
 
   // ---------- actions ----------
-  function act(w, id) {
+  // Aimed kick: clamp the cursor spot to the kicker's range and keep it in play.
+  function aimSpot(w, h, aim) {
+    const range = h.fwd && !(w.pending && w.pending.kind === 'ruck') ? 32 : 52;
+    let dx = aim.x - h.x, dy = aim.y - h.y;
+    if (dx < -5) dx = -5;
+    const d = hyp(dx, dy);
+    if (d > range) { dx *= range / d; dy *= range / d; }
+    return { x: clamp(h.x + dx, -2, 108), y: clamp(h.y + dy, 2, 68) };
+  }
+  function kickRange(w, h) { return h.fwd && !(w.pending && w.pending.kind === 'ruck') ? 32 : 52; }
+
+  function act(w, id, aim) {
     const o = options(w)[id];
     if (!o || !o.ok || id === 'set') return false;
     const h = holder(w);
@@ -704,7 +715,12 @@
       }
       case 'grubber': grubber(w, h); break;
       case 'chip': kick(w, h, 'chip', chipSpot(w, h), 1.0, 5, h); break;
-      case 'kick': kick(w, h, 'long', longSpot(w, h), 2.6, 15, null); break;
+      case 'kick': {
+        const to = aim ? aimSpot(w, h, aim) : longSpot(w, h);
+        const dist = hyp(to.x - h.x, to.y - h.y);
+        kick(w, h, 'long', to, 1.1 + dist / 22, 4 + dist * 0.3, null);
+        break;
+      }
       case 'box': kick(w, h, 'box', boxSpot(w, h), 3.4, 20, null); break;
       case 'k5022': kick(w, h, '5022', spot5022(w, h), 2.3, 13, null); break;
       case 'drop': dropGoal(w, h); break;
@@ -966,7 +982,7 @@
     let tk = null, td = 1.5;
     for (const d of w.D) { if (!free(d) || d.retreat) continue; const dd = hyp(d.x - h.x, d.y - h.y); if (dd < td) { td = dd; tk = d; } }
     if (!tk) return;
-    const tt = w.userDefending ? w.dcall.tackle || 'chop' : 'std';
+    const tt = w.userDefending ? w.dcall.tackle || 'none' : 'std';
     if (w.userDefending) { w.dcall.tackle = null; if (w.dpending && w.dpending.kind === 'dtackle') w.dpending = null; }
     const hv = hyp(h.vx, h.vy);
     const chasing = tk.x < h.x - 0.3;
@@ -975,7 +991,8 @@
     let p = w.opp.tackle + 0.06 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (hv > 6.5 ? 0.05 : 0) - (chasing ? 0.25 : 0) - (!h.fwd && tk.fwd ? 0.06 : 0);
     if (c && c.pick) p += 0.08;
     if (c && c.burstUntil > w.t) p -= h.fwd ? 0.08 : 0.15;
-    if (w.userDefending) p = 0.84 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (chasing ? 0.25 : 0) - (c && c.burstUntil > w.t ? 0.12 : 0) + ({ chop: 0.06, smash: -0.07, choke: -0.03, jackal: 0 }[tt] || 0);
+    if (w.userDefending) p = 0.84 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (chasing ? 0.25 : 0) - (c && c.burstUntil > w.t ? 0.12 : 0) + ({ chop: 0.06, smash: -0.07, choke: -0.03, jackal: 0, none: -0.14 }[tt] || 0);
+    if (w.userDefending && tt === 'none') say(w, 'No tackle call — caught flat-footed!', 'bad');
     if (r() < clamp(p, 0.3, 0.96)) {
       if (w.userDefending) w.stats.dTackles++;
       const closing = (tk.vx * (h.x - tk.x) + tk.vy * (h.y - tk.y)) / Math.max(0.3, hyp(h.x - tk.x, h.y - tk.y));
@@ -1363,7 +1380,7 @@
   }
 
   return {
-    createWorld, step, options, act, applyPlay, setRuns, previewPlay, defCall,
+    createWorld, step, options, act, aimSpot, kickRange, applyPlay, setRuns, previewPlay, defCall,
     setupRuck, setupCatch, setupTap, setupLineout, lineoutThrow, setupScrum, scrumBall,
     goalProb, convProb, makeRng, holder, DEF_SYSTEMS,
   };

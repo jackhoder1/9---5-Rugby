@@ -491,8 +491,8 @@
   }
 
   // The world's own decision (open-play buttons).
-  function act(m, id) {
-    const ok = Sim.act(m.w, id);
+  function act(m, id, aim) {
+    const ok = Sim.act(m.w, id, aim);
     if (ok) m.stats.decisions++;
     // a mark: clean catch from a kick inside your 22
     return ok;
