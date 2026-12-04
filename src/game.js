@@ -139,6 +139,24 @@
   Sim.act = function (w, id, aim) { if (LOG && M && w === M.w && w.userDefending && w.pending) logE('them', { a: id, at: w.pending.kind }, true); return simAct.apply(this, arguments); };
   const simPlay = Sim.applyPlay;
   Sim.applyPlay = function (w, p) { if (LOG && M && w === M.w) logE(w.userDefending ? 'them' : 'you', { play: p && (p.name || p.id) }, true); return simPlay.apply(this, arguments); };
+  // ---------- formations: stay set until you change them (and are remembered between matches) ----------
+  let forms = { atk: '1331', def: 'drift' };
+  try { const f = JSON.parse(localStorage.getItem('bk_forms') || 'null'); if (f) forms = { ...forms, ...f }; } catch (e) { /* no storage */ }
+  function applyForms() { if (!M) return; Sim.setAttackForm(M.w, 'us', forms.atk); Sim.defCall(M.w, 'df_' + forms.def); }
+  function cycleForm(dir) {
+    if (!M || M.over) return;
+    const def = DEF();
+    const list = def ? Sim.DEF_FORMS : Sim.ATK_ORDER, key = def ? 'def' : 'atk';
+    forms[key] = list[(list.indexOf(forms[key]) + dir + list.length) % list.length];
+    applyForms();
+    try { localStorage.setItem('bk_forms', JSON.stringify(forms)); } catch (e) { /* no storage */ }
+    const info = def ? Sim.DEF_SYSTEMS[forms.def] : Sim.ATK_FORMS[forms.atk];
+    flash((def ? 'DEFENCE: ' : 'ATTACK: ') + info.name, '');
+    M.events.push({ text: info.name + ' — ' + info.info, tone: 'neutral' });
+    beep(600, 0.05);
+    logE('you', { formation: forms[key], side: key });
+  }
+  $('chips').addEventListener('click', (e) => { if (e.target.closest('.clk')) cycleForm(1); });
   function startMatch() {
     settings.length = $('optLength').value;
     settings.opp = +$('optOpp').value;
@@ -148,6 +166,7 @@
     M = Match.create({ oppStrength: settings.opp, length: settings.length, liveDefence: settings.live });
     focusHeld = false;
     M.teams.us = 'BOXKICK';
+    applyForms();
     LOG = { game: 'Boxkick Rugby', started: new Date().toISOString(), settings: { ...settings }, rivals: M.teams.them, entries: [] };
     $('feed').innerHTML = '';
     closeBook();
@@ -197,6 +216,7 @@
     $('halfLbl').textContent = M.half === 1 ? '1ST HALF' : '2ND HALF';
     $('clock').parentElement.classList.toggle('red', M.clock >= (M.half === 1 ? Match.HALF : Match.HALF * 2));
   }
+  let lastChips = '';
   function chip(cls, k, v) { return '<span class="' + cls + '">' + k + ' <b>' + v + '</b></span>'; }
   function updateChips() {
     const w = M.w;
@@ -204,6 +224,8 @@
     if (w.mode !== 'idle' && w.userDefending) {
       const D = w.dcall;
       h += chip('r', 'YOU ARE', 'DEFENDING');
+      h += chip('y clk', 'FORMATION', Sim.DEF_SYSTEMS[D.form || 'drift'].name + ' [N]');
+      h += chip('', 'THEIR SHAPE', Sim.ATK_FORMS[w.form.them].name);
       h += chip(D.aggr === 'aggressive' ? 'r' : 'y', 'AGGRESSION', (D.aggr || 'balanced').toUpperCase());
       h += chip(D.compete ? 'y' : '', 'RUCK', D.compete ? 'COMPETE' : 'FAN OUT');
       h += chip('', 'DEEP', D.bf || 'AUTO');
@@ -215,7 +237,8 @@
       const off = w.A.filter((p) => p.ground <= 0 && w.ruck && p.x > w.ruck.x + 1).length;
       void off;
     } else if (w.mode !== 'idle') {
-      h += chip(w.opp.sys === 'rush' ? 'y' : '', 'DEFENCE', Sim.DEF_SYSTEMS[w.opp.sys].name);
+      h += chip('y clk', 'FORMATION', Sim.ATK_FORMS[w.form.us].name + ' [N]');
+      h += chip(w.opp.sys === 'rush' ? 'y' : '', 'THEIR DEFENCE', Sim.DEF_SYSTEMS[w.opp.sys].name);
       h += chip('', 'PHASE', w.phase);
       h += gasChip('THEIR D', w.gas.them);
       if (w.lastRuckSpeed) { const rs = w.lastRuckSpeed; h += chip(rs < 3 ? 'g' : rs < 5 ? 'y' : 'r', 'RUCK', rs.toFixed(1) + 's ' + (rs < 3 ? 'QUICK' : rs < 5 ? 'OK' : 'SLOW')); }
@@ -225,7 +248,7 @@
       if (w.pending && w.pending.kind === 'ruck' && w.ruck && w.ruck.useItAt) h += chip('y', 'USE IT', Math.max(0, w.ruck.useItAt - w.t).toFixed(1) + 's');
       if (w.advantage) h += chip('g', 'ADVANTAGE', 'PLAYING ON');
     }
-    $('chips').innerHTML = h;
+    if (h !== lastChips) { $('chips').innerHTML = h; lastChips = h; } // only when changed: keeps the chips clickable
   }
 
   let lastOpts = null;
@@ -447,6 +470,7 @@
     if (!M || !$('match').classList.contains('active')) return;
     const k = e.key.toLowerCase();
     if (k === 'p') return togglePause();
+    if (k === 'n') return cycleForm(e.shiftKey ? -1 : 1); // formation (attack shape / defensive system)
     if (k === 'l' && e.shiftKey) return saveLog(); // Shift+L: save the match log so far
     if (k === 'escape') { if (aiming) aiming = false; else if (bookOpen) closeBook(); else togglePause(); return; }
     if (aiming && k === 'enter') return fireKick(aimPt);

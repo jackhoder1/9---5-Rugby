@@ -59,12 +59,34 @@
   }
   function convProb(y) { return goalProbSpot(100 - bestBack(y, 5), y); }
 
+  // Defensive formations. lineSpeed m/s, driftK = how far the line slides with the ball, inside = shoulder
+  // offset on your man, edgeRush / innerRush = metres further up for the outside (k>=3) / inside (k<=1) men,
+  // jamIn = extra metres the outside men come in on their man (up-and-in).
   const DEF_SYSTEMS = {
-    drift: { name: 'DRIFT', lineSpeed: 3.0, driftK: 0.55, inside: 0.9, edgeRush: 0 },
-    rush: { name: 'RUSH', lineSpeed: 5.6, driftK: 0.2, inside: 0.3, edgeRush: 2.5 },
-    hold: { name: 'HOLD', lineSpeed: 1.8, driftK: 0.4, inside: 0.6, edgeRush: 0 },
+    drift: { name: 'DRIFT', lineSpeed: 3.0, driftK: 0.55, inside: 0.9, edgeRush: 0, innerRush: 0, jamIn: 0,
+      info: 'Slide out and use the touchline as an extra man. Patient and safe; gives up the gain line.' },
+    rush: { name: 'BLITZ', lineSpeed: 5.6, driftK: 0.2, inside: 0.3, edgeRush: 1, innerRush: 0, jamIn: 0,
+      info: 'The whole line shoots up on the pass. Kills time and space; one man out of sync opens a hole; kicks in behind hurt.' },
+    hybrid: { name: 'RUSH & FOLD', lineSpeed: 4.0, driftK: 0.5, inside: 0.7, edgeRush: 0, innerRush: 2.5, jamIn: 0,
+      info: 'Inside men rush the first receivers, outside men drift to cover width.' },
+    umbrella: { name: 'UMBRELLA', lineSpeed: 3.2, driftK: 0.35, inside: 0.6, edgeRush: 3.5, innerRush: 0, jamIn: 0,
+      info: 'Edges come up first, outside-in: forces the ball back inside. Vulnerable to inside balls and switches.' },
+    jam: { name: 'UP & IN', lineSpeed: 3.6, driftK: 0.15, inside: 0.6, edgeRush: 2, innerRush: 0, jamIn: 2.5,
+      info: 'Outside men shoot in on the man one in from the edge to kill the wide pass. Leaves space out wide.' },
+    hold: { name: 'HOLD', lineSpeed: 1.8, driftK: 0.4, inside: 0.6, edgeRush: 0, innerRush: 0, jamIn: 0, info: '' },
   };
-  const sysOf = (w) => DEF_SYSTEMS[w.userDefending ? w.dcall.sys : w.opp.sys];
+  const DEF_FORMS = ['drift', 'rush', 'hybrid', 'umbrella', 'jam'];
+  const AGGR_SPEED = { passive: 0.65, balanced: 1, aggressive: 1.3 };
+  const sysOf = (w) => DEF_SYSTEMS[w.userDefending ? w.dcall.sys : w.opp.sys] || DEF_SYSTEMS.drift;
+  // Attacking formations (forward shapes), named the way coaches do: groups of forwards across the field.
+  const ATK_FORMS = {
+    '1331': { name: '1-3-3-1', info: 'A pod of three either side of the ruck, a forward on each edge. Balanced: carries both sides, width with the backs.' },
+    '242': { name: '2-4-2', info: 'One pod of four off the ruck (three plus a decoy), two forwards on each edge. Backs link the two: wide fast, fewer rucks.' },
+    '332': { name: '3-3-2', info: 'Two pods of three and a pair on the open edge, all to the open side. Compact and quick to re-form.' },
+    '1322': { name: '1-3-2-2', info: 'A lone forward on the blind side, a pod of three, then two pairs going wide. Threatens both sides.' },
+    tight: { name: 'TIGHT', info: 'All the forwards in close pods either side of the ruck. Pick-and-go and short carries near the line.' },
+  };
+  const ATK_ORDER = ['1331', '242', '332', '1322', 'tight'];
 
   // ---------- world ----------
   // Positional profiles (0-1 skills; spd = top speed m/s, acc = m/s^2). Forwards are bigger and slower,
@@ -87,6 +109,7 @@
     14: { spd: 9.1, acc: 8.0, power: 0.50, evade: 0.85, tackle: 0.62, hands: 0.70, kick: 0.40, jackal: 0.20 },
     15: { spd: 8.8, acc: 7.8, power: 0.50, evade: 0.75, tackle: 0.66, hands: 0.82, kick: 0.86, jackal: 0.20 },
   };
+  function setAttackForm(w, side, f) { if (ATK_FORMS[f] && w.form) { w.form[side] = f; return true; } return false; }
   function createWorld(opts = {}) {
     const rng = makeRng(opts.seed != null ? opts.seed : Math.floor(Math.random() * 1e9));
     const str = opts.oppStrength != null ? opts.oppStrength : 0.5;
@@ -99,12 +122,13 @@
       advantage: null, stop: null, events: [],
       opp: {
         tackle: 0.7 + 0.2 * str, jackal: 0.12 + 0.25 * str, fold: 0.85 + 0.3 * str,
-        sys: str > 0.6 ? 'rush' : 'drift',
+        sys: DEF_FORMS[Math.floor(rng() * (str > 0.6 ? 5 : 3))] || 'drift', // their defensive formation; stays put
       },
       fatigue: 0, phase: 0, clockRed: false,
       gas: { us: 100, them: 100 }, // each side's defensive energy: every metre, tackle and contest costs; comes back slowly
       userDefending: false, dpending: null, queued: null,
-      dcall: { sys: 'drift', aggr: 'balanced', compete: false, shift: 0, bf: 0 },
+      dcall: { sys: 'drift', form: 'drift', aggr: 'balanced', compete: false, shift: 0, bf: 0 },
+      form: { us: '1331', them: ['1331', '242', '332', '1322'][Math.floor(rng() * 4)] }, // attacking formations
       stats: { lineBreaks: 0, tacklesBeaten: 0, rucks: 0, ruckTime: 0, passes: 0, knockOns: 0, intercepts: 0, offloads: 0,
         dTackles: 0, dMissed: 0, dTurnovers: 0, dIntercepts: 0, dRucks: 0 },
       lastRuckSpeed: 0,
@@ -149,10 +173,30 @@
     };
     back[wings.open] = [rx - 10.5, openW > 26 ? openTouch - d * 4 : Y(openW - 3)];
     back[wings.blind] = [rx - 6.5, clamp(ry - d * Math.max(3, Math.min(13, shortW - 4)), 1.5, 68.5)];
+    // forward slots in priority order (the first ones fill first: some of the pack is always in the ruck)
+    let form = (w.form && (w.userDefending ? w.form.them : w.form.us)) || '1331';
+    if (w.userDefending && rx > 92) form = 'tight'; // their pack goes tight on your line
+    const B = (off) => clamp(ry - d * off, 1.5, 68.5);
+    const edge = (spare) => Y(Math.max(6, Math.min(openW - 6, 26 * sc + 2) - spare));
     const fSlots = [];
-    [-1.3, 0, 1.3].forEach((o) => fSlots.push([rx - 3.5, Y(4.5 + o)]));
-    [-1.3, 0, 1.3].forEach((o) => fSlots.push([rx - 4.5, Y(14 * sc + 1 + o)]));
-    if (shortW > 9) fSlots[5] = [rx - 3.5, clamp(ry - d * Math.min(5, shortW - 3), 1.5, 68.5)];
+    const pod = (dx, lat, n, gap = 1.3) => { for (let i = 0; i < n; i++) fSlots.push([rx - dx, lat + (i - (n - 1) / 2) * gap * d]); };
+    if (form === '242') {
+      pod(3.5, Y(4.5), 3); fSlots.push([rx - 6.5, Y(8)]); // the pod and its decoy runner
+      pod(4.5, edge(0), 2, 2); pod(4, shortW > 9 ? B(Math.min(9, shortW - 3)) : Y(12 * sc + 2), 2, 2);
+      back[10][1] = Y(7 * sc + 1); back[12][1] = Y(13 * sc + 1); // backs link pod to edge
+    } else if (form === '332') {
+      pod(3.5, Y(4.5), 3); pod(4, Y(11 * sc + 1), 3); pod(4.5, edge(0), 2, 2);
+    } else if (form === '1322') {
+      pod(3.5, Y(4.5), 3); fSlots.push([rx - 3.5, B(Math.max(2.5, Math.min(6, shortW - 3)))]);
+      pod(4, Y(11 * sc + 1), 2, 1.6); pod(4.5, edge(0), 2, 2);
+    } else if (form === 'tight') {
+      pod(2.5, Y(2.8), 3, 1.2); pod(2.5, B(Math.max(2, Math.min(2.8, shortW - 2))), 3, 1.2); fSlots.push([rx - 4, Y(6)], [rx - 4, B(Math.min(6, Math.max(2, shortW - 2)))]);
+    } else { // 1-3-3-1
+      pod(3.5, Y(4.5), 3); pod(4.5, Y(14 * sc + 1), 3);
+      fSlots.push([rx - 4.5, edge(0)]);
+      fSlots.push([rx - 3.5, shortW > 9 ? B(Math.min(9, shortW - 4)) : Y(20 * sc + 2)]);
+    }
+    for (const sl of fSlots) sl[1] = clamp(sl[1], 1.5, 68.5);
     for (const p of w.A) {
       if (p.bound || p.run || p.lock || p.role === 'toRuck') continue;
       if (!p.fwd && back[p.num]) { p.slotX = back[p.num][0]; p.slotY = back[p.num][1]; p.role = 'back'; }
@@ -418,7 +462,7 @@
     // the user steers the whole line: → push up (U=1), ← sit back (U=-1)
     const C = w.userDefending ? w.ctrl : null;
     const U = C ? C.fwd || 0 : 0;
-    const lsp = sys.lineSpeed * (U > 0 ? 1.6 : U < 0 ? 0.4 : 1);
+    const lsp = sys.lineSpeed * (w.userDefending ? AGGR_SPEED[w.dcall.aggr] || 1 : 1) * (U > 0 ? 1.6 : U < 0 ? 0.4 : 1);
     const lineX = Math.max(f.x + (U < 0 ? 4 : 1.2), w.Lx - lsp * Math.max(0, ts - 0.15));
     const lineSpd = U > 0 ? 1 : U < 0 ? 0.7 : 0.85;
     // pushing up with a pass in the air: the man nearest the receiver shoots up to steal
@@ -498,6 +542,7 @@
       let lx = lineX;
       const outSide = sgn(p.slotY - w.refY) === sgn(f.y - w.refY) || Math.abs(f.y - w.refY) < 2;
       if (sys.edgeRush && p.slotK >= 3 && outSide) lx -= sys.edgeRush;
+      if (sys.innerRush && p.slotK <= 1) lx -= sys.innerRush;
       if (p.shooter) lx -= 4.5;
       // man in my channel: sit on his inside shoulder
       let man = null, md = 5;
@@ -508,7 +553,7 @@
       }
       let tx = lx, ty = sy;
       if (man) {
-        const inside = sgn(f.y - man.y) * sys.inside;
+        const inside = sgn(f.y - man.y) * (sys.inside + (sys.jamIn && p.slotK >= 3 ? sys.jamIn : 0));
         ty = clamp(lerp(sy, man.y + inside, 0.6), 2, 68);
         tx = Math.max(lx, man.x + 1.4);
       }
@@ -1395,7 +1440,6 @@
   }
   // Defensive calls (user defending).
   // Strategy calls stay until you change them; one-time calls (o_*) depend on timing.
-  const AGGR_SYS = { passive: 'hold', balanced: 'drift', aggressive: 'rush' };
   const TACKLE_OF = { passive: 'chop', balanced: 'chop', aggressive: 'smash' };
   const HIT_WINDOW = 0.45; // seconds before contact that a Space tap still counts
   const MASH_N = 6;        // Space presses at a ruck to get bodies over the ball
@@ -1405,9 +1449,11 @@
     const D = w.dcall, r = w.rng;
     switch (id) {
       case 'd_passive': case 'd_balanced': case 'd_aggressive':
-        D.aggr = id.slice(2); D.sys = AGGR_SYS[D.aggr];
+        D.aggr = id.slice(2);
         return true;
       case 'd_compete': D.compete = true; return true;
+      case 'df_drift': case 'df_rush': case 'df_hybrid': case 'df_umbrella': case 'df_jam':
+        D.sys = D.form = id.slice(3); return true;
       case 'd_fan': D.compete = false; return true;
       case 'd_up': D.shift = D.shift === -1 ? 0 : -1; redoDefence(w); return true;
       case 'd_down': D.shift = D.shift === 1 ? 0 : 1; redoDefence(w); return true;
@@ -1494,7 +1540,6 @@
     attackShape(w, newHolder.x + 6, newHolder.y, d);
     defenceShape(w, newHolder.x + 9, newHolder.y, d, { bf: 1 });
     w.tPlay = w.t;
-    w.opp.sys = w.rng() < (w.opp.tackle > 0.82 ? 0.6 : 0.3) ? 'rush' : 'drift';
     say(w, w.userDefending ? 'Turnover (' + (why || '').toLowerCase() + ') — they counter. DEFEND!' : 'TURNOVER — your ball! Play on.', w.userDefending ? 'bad' : 'good');
   }
 
@@ -1553,7 +1598,7 @@
     w.queuedRuns = null; w.advantage = null; w.stop = null; w.chaseTo = null; w.spTimer = null; w.events = [];
     w.phase = 0; w.tPlay = w.t; w.dpending = null; w.jackalNext = false;
     const r = w.rng;
-    w.opp.sys = r() < (w.opp.tackle > 0.82 ? 0.6 : 0.3) ? 'rush' : 'drift';
+    void r;
   }
   function place(p, x, y) { p.x = x; p.y = clamp(y, 0.5, 69.5); p.tx = p.x; p.ty = p.y; }
 
@@ -1745,6 +1790,6 @@
     goalProbSpot, bestBack, setupGoalKick, moveGoalKick,
     createWorld, step, options, act, aimSpot, kickRange, defOptions, applyPlay, setRuns, previewPlay, defCall,
     setupRuck, setupCatch, setupTap, setupLineout, lineoutThrow, setupScrum, scrumBall,
-    goalProb, convProb, makeRng, holder, defGas, PROFILE, DEF_SYSTEMS,
+    goalProb, convProb, makeRng, holder, defGas, PROFILE, DEF_SYSTEMS, DEF_FORMS, ATK_FORMS, ATK_ORDER, setAttackForm,
   };
 });

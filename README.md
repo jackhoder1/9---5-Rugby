@@ -30,6 +30,7 @@ Best in landscape. Pick **Thinking time → Chess** on the title screen to freez
 | **G** grubber · **B** box kick · **F** 50-22 · **R** drop goal · **T** kick to touch · **M** mark |
 | **Shift/J** burst · **O** offload · **K** kick · **H** chip | |
 | **S** | Set play: run a playbook move, or drag players to draw their runs |
+| **N** / Shift+N | Formation: your attacking shape (1-3-3-1, 2-4-2, 3-3-2, 1-3-2-2, Tight) or, on defence, your system (Drift, Blitz, Rush & fold, Umbrella, Up & in). Stays until you change it |
 | **P** | Pause |
 
 Faded buttons aren't available right now. Buttons stay live while your carrier runs, and pressing one while a pass is in the air queues the receiver's move.

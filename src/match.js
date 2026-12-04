@@ -73,6 +73,9 @@
     if (m.half === 1) {
       say(m, 'HALF TIME  ' + m.score.us + ' - ' + m.score.them, 'whistle');
       m.half = 2; m.clock = HALF; m.w.fatigue = 0; m.w.gas = { us: 100, them: 100 };
+      // their coach may change things at the break
+      if (m.r() < 0.5) m.w.form.them = Sim.ATK_ORDER[Math.floor(m.r() * 4)];
+      if (m.r() < 0.4) m.w.opp.sys = Sim.DEF_FORMS[Math.floor(m.r() * Sim.DEF_FORMS.length)];
       say(m, 'Second half. You kick off.', 'neutral');
       restartPanel(m);
     } else {

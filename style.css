@@ -73,6 +73,8 @@ button { font-family: var(--font); cursor: pointer; }
 #chips { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; line-height: 1.5; }
 #chips span { font-size: 8px; background: rgba(0,0,0,0.7); border: 2px solid var(--line); padding: 3px 6px; color: var(--dim); }
 #chips b { font-weight: normal; color: var(--ink); }
+#chips span.clk { pointer-events: auto; cursor: pointer; border-color: var(--gold); }
+#chips span.clk:hover { background: rgba(255, 210, 63, 0.2); }
 #chips .g b { color: var(--good); } #chips .r b { color: var(--bad); } #chips .y b { color: var(--gold); }
 #pausedOverlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.75); font-size: 22px; text-align: center; line-height: 2; color: var(--gold); }
 #pausedOverlay small { font-size: 9px; color: var(--dim); }
