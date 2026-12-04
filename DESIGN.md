@@ -84,20 +84,19 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 |---|---|---|
 | Aggression: Passive / Balanced / Aggressive | Q / W / E | **Also sets your tackle type.** Passive = hold line (1.8 m/s), chop tackles, +3% tackle, fewer dominant hits, **calls the mark** on kicks caught in your 22. Balanced = drift (3.0 m/s), chop tackles, calls the mark. Aggressive = rush (5.6 m/s, edges shoot up), **smash** tackles (−7%, ≥35% dominant, 6% high-tackle penalty), 1.5× dominant, −4% tackle, 5% offside penalty per ruck, plays on instead of calling the mark |
 | At the ruck: Compete / Fan out | A / S | Compete sends a jackal (36% steal if he beats their support; 14% of failed contests = hands-in-ruck penalty). Fan out puts everyone in the line |
-| Numbers: Shift ↑ / ↓ | Z / X | Two defenders' worth of numbers to that side |
 | Backfield: 1 deep / 2 deep | C / V | Override the default (2 in your half, 1 in theirs, 0 near your line) |
 
 **Space — tap, mash or hold**
 
 | Input | When | Effect |
 |---|---|---|
-| **Tap** | Just as their carrier runs into your tackler (within 0.45s of game time; easier while focused) | **Big hit**: +6% tackle, ≥60% dominant. Optional: no tap = a normal tackle |
+| **Tap** | Just as their carrier runs into your tackler (within 0.45s) | **Big hit**: +6% tackle, ≥60% dominant. Optional: no tap = a normal tackle |
 | **Mash** (6 presses) | While their ruck ball isn't out yet | **Compete** set = jackal (win = holding-on penalty to you); **Fan out** = counter-ruck (win = live turnover). Early (before their second support man binds) 13% + 5% if you mashed it inside 1.2s, otherwise slows their ball 1.2s. Late: 4%, and men out of your line. 6% off-feet penalty |
-| **Hold** (over 0.2s) | Any time | **Focus** (below) |
+| **Hold** (over 0.2s) | Any time | **Intensity** (below) |
 
-**Automatic now:** shoot up = hold → while a pass is in the air · charge down = hold → as their 9/10 kicks (20% chance, 30% focused, from a man within 5m) · call mark = decided by your aggression.
+**Automatic now:** shoot up = hold → while a pass is in the air · charge down = hold → as their 9/10 kicks (20% chance, 30% with intensity on, from a man within 5m) · call mark = decided by your aggression.
 
-**Defence runs at full speed. You choose when it slows.** Hold **Space** to **focus**: the game drops to 22% speed (8% in Chess mode) while your focus bar drains (about 3.6s for a full bar; it refills over about 14s, twice as fast while the ball is dead). **You steer the defence as one unit** with the arrow keys, focused or not. There is no single player to control or switch between: the AI keeps the wall's shape, and the arrows change how the whole line plays. **Focus is an edge on top:** slow-mo (which makes the big-hit tap easier to time), +7% tackle success and a slightly quicker hit from your tacklers.
+**Defence always runs at full speed.** Hold **Space** for **intensity**: your whole team runs 14% faster (line speed, chasing, folding, getting back onside), tackles land 7% more often and dominant hits are 1.4× as likely, while the intensity bar drains (about 5s for a full bar; it refills over about 14s, twice as fast while the ball is dead). **You steer the defence as one unit** with the arrow keys: the AI keeps the wall's shape and the arrows change how the whole line plays. ↑ / ↓ replace the old Numbers buttons.
 
 | Key (hold) | The line | Effect |
 |---|---|---|

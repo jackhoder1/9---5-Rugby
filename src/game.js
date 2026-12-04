@@ -14,7 +14,7 @@
     gold: '#ffd23f', ball: '#c47a2c',
   };
   const KEYS = { q: 'passL_pop', a: 'passL_mid', z: 'passL_wide', w: 'run', ' ': 'run', e: 'passR_pop', d: 'passR_mid', c: 'passR_wide', 1: 'pick_L', 2: 'pick_R', 3: 'kpass_L', 4: 'kpass_R', x: 'contact', g: 'grubber', b: 'box', f: 'k5022', r: 'drop', t: 'touch', m: 'mark', s: 'set', k: 'kick', h: 'chip', j: 'burst', shift: 'burst', o: 'offload' };
-  const DKEYS = { q: 'd_passive', w: 'd_balanced', e: 'd_aggressive', a: 'd_compete', s: 'd_fan', z: 'd_up', x: 'd_down', c: 'd_bf1', v: 'd_bf2', };
+  const DKEYS = { q: 'd_passive', w: 'd_balanced', e: 'd_aggressive', a: 'd_compete', s: 'd_fan', c: 'd_bf1', v: 'd_bf2', };
   const QUEUEABLE = ['passL_pop', 'passL_mid', 'passL_wide', 'run', 'contact', 'passR_pop', 'passR_mid', 'passR_wide', 'burst', 'offload', 'kick', 'chip', 'grubber', 'kpass_L', 'kpass_R'];
   const DEF = () => !!(M && M.w.userDefending);
 
@@ -51,11 +51,11 @@
   let hoverId = null;
   let bookOpen = false, bookTab = 'plays', bookSel = null, bookHover = null;
   let aiming = false, aimPt = null; // Kick: aim with the cursor
-  // Defence focus: hold SPACE (or the FOCUS button) to slow the game; drains a bar that refills
-  const FOCUS_DRAIN = 28, FOCUS_REGEN = 7; // per real second (full bar ≈ 3.6s of focus, ≈ 14s to refill)
+  // Defence INTENSITY: hold SPACE (or the INTENSITY box) and your team runs and hits harder; drains a bar that refills
+  const FOCUS_DRAIN = 20, FOCUS_REGEN = 7; // per real second (full bar ≈ 5s of intensity, ≈ 14s to refill)
   let focus = 100, focusHeld = false;
   const arrows = { up: false, down: false, left: false, right: false };
-  // Space on defence: every press is a tap (big hit / ruck mash); held past HOLD_MS it becomes focus
+  // Space on defence: every press is a tap (big hit / ruck mash); held past HOLD_MS it becomes intensity
   const HOLD_MS = 200;
   let spaceDown = false, spaceAt = 0;
   function spaceTap() {
@@ -178,7 +178,7 @@
       const on = ok;
       b.classList.toggle('on', on); b.classList.toggle('off', !on);
       const sel = id === 'd_' + (D.aggr || 'balanced') || (id === 'd_compete' && D.compete) || (id === 'd_fan' && !D.compete) ||
-        (id === 'd_up' && D.shift === -1) || (id === 'd_down' && D.shift === 1) || (id === 'd_bf1' && D.bf === 1) || (id === 'd_bf2' && D.bf === 2);
+        (id === 'd_bf1' && D.bf === 1) || (id === 'd_bf2' && D.bf === 2);
       b.classList.toggle('sel', !!sel);
     });
   }
@@ -399,7 +399,7 @@
     if (ak) arrows[ak] = false;
   });
   window.addEventListener('blur', () => { focusHeld = false; spaceDown = false; for (const a in arrows) arrows[a] = false; });
-  // touch / mouse: press and hold the FOCUS box
+  // touch / mouse: press and hold the INTENSITY box
   const fb = $('focusBox');
   fb.addEventListener('pointerdown', (e) => { e.preventDefault(); spaceDown = true; spaceAt = performance.now(); spaceTap(); fb.setPointerCapture(e.pointerId); });
   fb.addEventListener('pointerup', () => { focusHeld = false; spaceDown = false; });
@@ -413,11 +413,11 @@
     let mx = 0, top = 70; for (const p of line) { mx += p.x; top = Math.min(top, p.y); } mx /= line.length;
     const [x, y] = S(mx, Math.max(2, top - 4));
     const pass = w.ball.state === 'air' && w.ball.air.kind === 'pass';
-    const tag = (C.fwd > 0 ? (pass ? '→ SHOOT UP' : '→ PUSH UP') : C.fwd < 0 ? '← SIT BACK' : '') + (C.lat ? (C.fwd ? ' · ' : '') + (C.lat < 0 ? '↑ SHIFT' : '↓ SHIFT') : '') + (w.focusing ? ' ★' : '');
+    const tag = (C.fwd > 0 ? (pass ? '→ SHOOT UP' : '→ PUSH UP') : C.fwd < 0 ? '← SIT BACK' : '') + (C.lat ? (C.fwd ? ' · ' : '') + (C.lat < 0 ? '↑ SHIFT' : '↓ SHIFT') : '') + (w.intense ? ' ▲ INTENSITY' : '');
     g.textAlign = 'center';
     if (tag.trim()) {
       g.font = '11px "Press Start 2P", monospace';
-      g.fillStyle = '#000'; g.fillText('LINE ' + tag, x + 1, y + 1); g.fillStyle = '#6fe3ff'; g.fillText('LINE ' + tag, x, y);
+      g.fillStyle = '#000'; g.fillText('LINE ' + tag.trim(), x + 1, y + 1); g.fillStyle = '#6fe3ff'; g.fillText('LINE ' + tag.trim(), x, y);
     }
     // their ruck: mash Space to contest it
     const R = w.ruck;
@@ -429,7 +429,7 @@
       for (let i = 0; i < 6; i++) { g.fillStyle = i < n ? COL.gold : 'rgba(0,0,0,0.6)'; g.fillRect(rx - 33 + i * 11, ry - 24, 9, 6); }
     }
     g.font = '9px "Press Start 2P", monospace'; g.fillStyle = 'rgba(111,227,255,0.8)';
-    g.fillText('HOLD → PUSH UP · ← SIT BACK · ↑↓ SHIFT · TAP SPACE AT CONTACT = BIG HIT · HOLD = FOCUS', VW / 2, VH - 10);
+    g.fillText('HOLD → PUSH UP · ← SIT BACK · ↑↓ SHIFT · TAP SPACE AT CONTACT = BIG HIT · HOLD SPACE = INTENSITY', VW / 2, VH - 10);
     g.textAlign = 'start';
   }
 
@@ -546,14 +546,14 @@
       // so → = push up / driving tackles, ← = sit back / safe tackles, ↑/↓ = shift the line)
       if (spaceDown && !focusHeld && focus > 0 && performance.now() - spaceAt >= HOLD_MS) focusHeld = true;
       w.ctrl = w.userDefending ? { fwd: (arrows.right ? 1 : 0) - (arrows.left ? 1 : 0), lat: (arrows.down ? 1 : 0) - (arrows.up ? 1 : 0) } : null;
-      // focus (hold Space) is an edge: slow-mo, 1-4 calls, sharper tackles
-      w.focusing = focusing();
-      if (w.focusing) {
+      // intensity (hold Space): faster legs, harder hits — no slow-mo
+      w.intense = focusing();
+      if (w.intense) {
         focus = Math.max(0, focus - FOCUS_DRAIN * rdt);
-        if (focus <= 0) { focusHeld = false; flash('OUT OF FOCUS', 'bad'); }
+        if (focus <= 0) { focusHeld = false; flash('OUT OF GAS', 'bad'); }
       } else focus = Math.min(100, focus + FOCUS_REGEN * rdt * (M.next || M.panel ? 2 : 1));
       if (M.panel || M.next || bookOpen || aiming) target = 0;
-      else if (w.userDefending) target = focusing() ? (settings.think === 0 ? 0.08 : 0.22) : 1; // defence: you choose when to slow it
+      else if (w.userDefending) target = 1; // defence always runs at full speed
       else if (w.pending && !w.userDefending) { target = settings.think; if (w.pending.kind === 'contact') scale = Math.min(scale, 0.2); } // the hit is close: brake hard
       // ease into slow-mo, snap back out quickly once you have chosen
       const k = target < scale ? 1 - Math.exp(-rdt * 9) : 1 - Math.exp(-rdt * 6);
@@ -609,7 +609,7 @@
       const grd = g.createRadialGradient(VW / 2, VH / 2, VH * 0.35, VW / 2, VH / 2, VW * 0.7);
       grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,' + (0.45 * slow).toFixed(3) + ')');
       g.fillStyle = grd; g.fillRect(0, 0, VW, VH);
-      const txt = w.userDefending ? (focusing() ? 'FOCUS ★ — SHARPER TACKLES' : '') : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : 'YOUR CALL') : '';
+      const txt = w.userDefending ? '' : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : 'YOUR CALL') : '';
       if (txt && !M.panel) {
         g.font = '14px "Press Start 2P", monospace'; g.fillStyle = COL.gold; g.textAlign = 'right';
         g.fillText((settings.think === 0 ? '' : 'SLOW-MO · ') + txt, VW - 16, 30); g.textAlign = 'start';

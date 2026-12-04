@@ -173,8 +173,8 @@ button { font-family: var(--font); cursor: pointer; }
   #bar button kbd, #dbar button kbd { display: none; }
 }
 
-/* defence focus bar */
-.focusgrp { grid-column: span 3; }
+/* defence intensity bar */
+.focusgrp { grid-column: span 5; }
 #focusBox { height: 100%; min-height: 44px; border: 3px solid #3a5e8c; background: #0a140e; padding: 6px 8px; display: flex; flex-direction: column; justify-content: center; gap: 6px; cursor: pointer; user-select: none; touch-action: none; }
 #focusBox .fl { font-size: 8px; color: #9fc0ff; display: flex; justify-content: space-between; gap: 6px; }
 #focusBox kbd { font-family: var(--font); font-size: 6px; color: var(--dim); }
@@ -183,7 +183,6 @@ button { font-family: var(--font); cursor: pointer; }
 #focusBox.low #focusFill { background: var(--bad); }
 #dbar.focusing #focusBox { border-color: var(--gold); box-shadow: 0 0 12px rgba(255, 210, 63, 0.4); }
 #dbar.focusing #focusFill { background: var(--gold); }
-#dbar:not(.focusing) .onetime button { opacity: 0.35; }
 @media (max-height: 560px) { #focusBox { min-height: 26px; padding: 2px 6px; gap: 3px; } #focusBox .fl { font-size: 6px; } }
 
 /* goal kicking card */

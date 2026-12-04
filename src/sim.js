@@ -208,6 +208,8 @@
       if (p.bound) { p.vx = 0; p.vy = 0; continue; }
       const dx = p.tx - p.x, dy = p.ty - p.y, d = hyp(dx, dy);
       let maxV = p.spd * (p.team === 'A' && p.fwd ? 1 - w.fatigue * 0.2 : 1);
+      // INTENSITY (hold Space on defence): your whole team runs harder — line speed, chasing, folding, getting back onside
+      if (w.intense && w.userDefending && p.team === 'D') maxV *= 1.14;
       const want = d > 0.05 ? (p.through ? maxV : Math.min(maxV, d * 2.5)) : 0;
       const dvx = (d > 0.05 ? (dx / d) * want : 0) - p.vx, dvy = (d > 0.05 ? (dy / d) * want : 0) - p.vy;
       const dv = hyp(dvx, dvy), acc = 7 * dt;
@@ -425,7 +427,7 @@
       }
       if (tacklers.includes(p)) {
         const ip = intercept(p, h);
-        moveTo(p, ip[0], ip[1], U > 0 ? (w.focusing ? 1.12 : 1.06) : U < 0 ? 0.95 : 1, true); continue;
+        moveTo(p, ip[0], ip[1], U > 0 ? (w.intense ? 1.12 : 1.06) : U < 0 ? 0.95 : 1, true); continue;
       }
       if (inRuck) {
         // hold the wall at the offside line; fold round the back, never through
@@ -866,7 +868,7 @@
     w.tPlay = w.t;
     // charge-down: your line pushing up (hold →) gets a man at the kicker; or anyone right on top of him
     const pushing = w.userDefending && w.ctrl && w.ctrl.fwd > 0;
-    for (const d of w.D) if (free(d) && ((pushing && d.role !== 'bf' && hyp(d.x - h.x, d.y - h.y) < 5 && w.rng() < (w.focusing ? 0.3 : 0.2)) || (d.charge > w.t && hyp(d.x - h.x, d.y - h.y) < 3.2 && w.rng() < 0.55) || (hyp(d.x - h.x, d.y - h.y) < 1.6 && d.x > h.x && w.rng() < 0.3))) {
+    for (const d of w.D) if (free(d) && ((pushing && d.role !== 'bf' && hyp(d.x - h.x, d.y - h.y) < 5 && w.rng() < (w.intense ? 0.3 : 0.2)) || (d.charge > w.t && hyp(d.x - h.x, d.y - h.y) < 3.2 && w.rng() < 0.55) || (hyp(d.x - h.x, d.y - h.y) < 1.6 && d.x > h.x && w.rng() < 0.3))) {
       if (w.userDefending) w.stats.dTurnovers++;
       say(w, 'CHARGED DOWN!', 'bad');
       w.ball.state = 'loose'; w.ball.x = h.x + 1; w.ball.y = h.y; w.ball.vx = -3 + w.rng() * 2; w.ball.vy = (w.rng() - 0.5) * 6; w.ball.h = 0; w.ball.lastKick = null;
@@ -1120,7 +1122,7 @@
     if (w.userDefending) p = 0.87 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (chasing ? 0.25 : 0) - (c && c.burstUntil > w.t ? 0.12 : 0) + ({ chop: 0.06, smash: -0.07 }[tt] || 0) + (bigHit ? 0.06 : 0)
       + ({ passive: 0.03, balanced: 0, aggressive: -0.04 }[w.dcall.aggr] || 0)
       + (tk.shoot && tk.shoot.target === h.id && tk.shoot.good ? 0.12 : 0);
-    if (w.userDefending && w.focusing) p += 0.07; // focus: you read the carry
+    if (w.userDefending && w.intense) p += 0.07; // intensity: they hit harder
     if (r() < clamp(p, 0.3, 0.96)) {
       if (w.userDefending) w.stats.dTackles++;
       const closing = (tk.vx * (h.x - tk.x) + tk.vy * (h.y - tk.y)) / Math.max(0.3, hyp(h.x - tk.x, h.y - tk.y));
@@ -1128,6 +1130,7 @@
       if (tt === 'smash') pDom = Math.max(0.35, pDom * 2);
       if (tt === 'chop') pDom *= 0.5;
       if (w.userDefending) pDom *= { passive: 0.6, balanced: 1, aggressive: 1.5 }[w.dcall.aggr] || 1;
+      if (w.userDefending && w.intense) pDom *= 1.4;
       if (bigHit) { pDom = Math.max(0.6, pDom * 2); say(w, 'BIG HIT! #' + tk.num + ' times it perfectly!', 'good'); }
       // a well-timed shoot: man and ball — he's hit as he catches it
       if (w.userDefending && tk.shoot && tk.shoot.target === h.id && tk.shoot.good) {
@@ -1297,7 +1300,7 @@
   // Strategy calls stay until you change them; one-time calls (o_*) depend on timing.
   const AGGR_SYS = { passive: 'hold', balanced: 'drift', aggressive: 'rush' };
   const TACKLE_OF = { passive: 'chop', balanced: 'chop', aggressive: 'smash' };
-  const HIT_WINDOW = 0.45; // sim seconds before contact that a Space tap still counts (focus slows the clock = easier)
+  const HIT_WINDOW = 0.45; // seconds before contact that a Space tap still counts
   const MASH_N = 6;        // Space presses at a ruck to get bodies over the ball
   function defOptions(w) { void w; return {}; }
   function flashT(w, good, text) { say(w, text, good ? 'good' : 'bad'); }
