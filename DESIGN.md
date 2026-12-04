@@ -97,13 +97,13 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 | Charge Down | 3 | Nearest defender charges their 9. After the ball is available: if they kick inside 1.2s, 55% charge-down. **Too early** (ball still in the ruck): 45% offside penalty |
 | Call Mark | 4 | While their kick is in the air: a clean catch inside your 22 = free kick |
 
-**Defence runs at full speed. You choose when it slows.** Hold **Space** to **focus**: the game drops to 22% speed (8% in Chess mode) while your focus bar drains (about 3.6s for a full bar; it refills over about 14s, twice as fast while the ball is dead). You **always control one defender** (cyan ring) with the arrow keys, focused or not. **Tap Space** jumps to the suggested defender nearest the ball (dashed ring). **Tap ← / →** switches to the next defender along the line (← = next one up the screen, → = next one down). A tap is under 0.18s; a **hold** moves him (←/→) or focuses (Space). **Focus is an edge on top:** slow-mo, the 1–4 one-time calls, +7% tackle success and a slightly quicker drive for your man.
+**Defence runs at full speed. You choose when it slows.** Hold **Space** to **focus**: the game drops to 22% speed (8% in Chess mode) while your focus bar drains (about 3.6s for a full bar; it refills over about 14s, twice as fast while the ball is dead). **You steer the defence as one unit** with the arrow keys, focused or not. There is no single player to control or switch between: the AI keeps the wall's shape, and the arrows change how the whole line plays. **Focus is an edge on top:** slow-mo, the 1–4 one-time calls, +7% tackle success and a slightly quicker hit from your tacklers.
 
-| Key | Movement | Effect |
+| Key (hold) | The line | Effect |
 |---|---|---|
-| → | Drives at the ball carrier on an interception line (he can't cross the offside line until the ball is out) | **Driving tackle**: in testing about half his tackles were dominant, but 30% were missed. If the ball is in the air, he **shoots up** on the receiver instead: bigger intercept zone and a chance of a man-and-ball hit |
-| ← | Backs off | **Safe tackle**: 17% missed, few dominant hits |
-| ↑ / ↓ | Slides up / down the screen | **The whole line shifts with him**, up to 7m |
+| → | **Pushes up**: line speed ×1.6, tacklers close faster | **Driving tackles**: in testing about half were dominant, but 30% were missed. If a pass is in the air, the man nearest the receiver **shoots up** to try to steal it |
+| ← | **Sits back**: line speed ×0.4, stands 4m off the ball | **Safe tackles**: 17% missed, few dominant hits |
+| ↑ / ↓ | **Shifts** up or down the screen, up to 7m | Covers the side they're attacking |
 
 While focused, 1–4 fire the one-time calls. Strategy calls and tackle type can be changed any time.
 

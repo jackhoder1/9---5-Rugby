@@ -374,7 +374,21 @@
     let frontX = 0, nFront = 0;
     for (const p of w.D) if ((p.role === 'line' || p.role === 'guard') && p.ground <= 0) { frontX += p.x; nFront++; }
     frontX = nFront ? frontX / nFront : w.Lx;
-    const lineX = Math.max(f.x + 1.2, w.Lx - sys.lineSpeed * Math.max(0, ts - 0.15));
+    // the user steers the whole line: → push up (U=1), ← sit back (U=-1)
+    const C = w.userDefending ? w.ctrl : null;
+    const U = C ? C.fwd || 0 : 0;
+    const lsp = sys.lineSpeed * (U > 0 ? 1.6 : U < 0 ? 0.4 : 1);
+    const lineX = Math.max(f.x + (U < 0 ? 4 : 1.2), w.Lx - lsp * Math.max(0, ts - 0.15));
+    const lineSpd = U > 0 ? 1 : U < 0 ? 0.7 : 0.85;
+    // pushing up with a pass in the air: the man nearest the receiver shoots up to steal
+    if (U > 0 && w.ball.state === 'air' && w.ball.air.kind === 'pass' && w._shotAir !== w.ball.air) {
+      const tg = w.players[w.ball.air.target];
+      if (tg && tg.team === 'A') {
+        w._shotAir = w.ball.air;
+        const sh = w.D.filter((p) => free(p) && p.role !== 'bf' && p.x > tg.x - 2).sort((a, b) => hyp(a.x - tg.x, a.y - tg.y) - hyp(b.x - tg.x, b.y - tg.y))[0];
+        if (sh && hyp(sh.x - tg.x, sh.y - tg.y) < 14) { sh.shoot = { target: tg.id, until: w.t + 1.5, good: true, at: w.t }; sh.shooter = true; say(w, '#' + sh.num + ' shoots up on the pass!', 'good'); }
+      }
+    }
     const breached = h && h.team === 'A' && h.x > frontX + 0.5;
     // landing spot chase
     let kickChasers = [];
@@ -383,26 +397,9 @@
       kickChasers = w.D.filter((p) => free(p)).sort((a, b) => hyp(a.x - L.x, a.y - L.y) - hyp(b.x - L.x, b.y - L.y)).slice(0, 2);
     }
     let bfIdx = 0;
-    const C = w.userDefending ? w.ctrl : null;
     for (const p of w.D) {
       if (p.bound || p.lock) continue;
       if (p.ground > 0) continue;
-      // the defender YOU control (hold Space + arrows)
-      if (C && p.id === C.id && (C.fwd || C.lat)) {
-        const b = w.ball;
-        if (C.fwd > 0 && b.state === 'air' && b.air.kind === 'pass' && w.players[b.air.target].team === 'A') {
-          const tg = w.players[b.air.target];
-          if (!p.shoot || p.shoot.target !== tg.id) { p.shoot = { target: tg.id, until: w.t + 1.5, good: true, at: w.t }; p.shooter = true; say(w, '#' + p.num + ' shoots up on the pass!', 'good'); }
-          const ip = intercept(p, tg); moveTo(p, ip[0], ip[1] + C.lat * 2, 1.08, true);
-        } else if (C.fwd > 0 && h && h.team === 'A' && !inRuck) {
-          const ip = intercept(p, h); moveTo(p, ip[0], ip[1] + C.lat * 1.5, w.focusing ? 1.14 : 1.08, true); // drive at the carrier
-        } else {
-          let tx = p.x - C.fwd * (C.fwd > 0 ? 6 : 4);
-          if (inRuck) tx = Math.max(tx, w.Lx + 0.3); // can't cross the offside line until the ball is out
-          moveTo(p, tx, p.y + C.lat * 6, C.fwd > 0 ? 1.05 : C.fwd < 0 ? 0.65 : 0.95, true);
-        }
-        continue;
-      }
       if (p.role === 'toRuck' && w.ruck) { moveTo(p, w.ruck.x + 0.6, w.ruck.y, 1); continue; }
       // one-time calls
       if (p.shoot && p.shoot.until > w.t) {
@@ -428,7 +425,7 @@
       }
       if (tacklers.includes(p)) {
         const ip = intercept(p, h);
-        moveTo(p, ip[0], ip[1], 1, true); continue;
+        moveTo(p, ip[0], ip[1], U > 0 ? (w.focusing ? 1.12 : 1.06) : U < 0 ? 0.95 : 1, true); continue;
       }
       if (inRuck) {
         // hold the wall at the offside line; fold round the back, never through
@@ -473,7 +470,7 @@
         ty = clamp(lerp(sy, man.y + inside, 0.6), 2, 68);
         tx = Math.max(lx, man.x + 1.4);
       }
-      moveTo(p, tx, ty, 0.85);
+      moveTo(p, tx, ty, lineSpd);
     }
   }
 
@@ -1652,17 +1649,8 @@
     w.ball.x = x; w.ball.y = y;
   }
 
-  function pickControl(w, keep) {
-    const k = keep != null ? w.players[keep] : null;
-    if (k && k.team === 'D' && k.ground <= 0 && !k.bound && !k.lock) return k.id;
-    const f = focusPoint(w);
-    let best = null, bd = 1e9;
-    for (const p of w.D) { if (p.ground > 0 || p.bound || p.lock || p.retreat) continue; const d = hyp(p.x - f.x, p.y - f.y); if (d < bd) { bd = d; best = p; } }
-    return best ? best.id : null;
-  }
-
   return {
-    goalProbSpot, pickControl, bestBack, setupGoalKick, moveGoalKick,
+    goalProbSpot, bestBack, setupGoalKick, moveGoalKick,
     createWorld, step, options, act, aimSpot, kickRange, defOptions, applyPlay, setRuns, previewPlay, defCall,
     setupRuck, setupCatch, setupTap, setupLineout, lineoutThrow, setupScrum, scrumBall,
     goalProb, convProb, makeRng, holder, DEF_SYSTEMS,
