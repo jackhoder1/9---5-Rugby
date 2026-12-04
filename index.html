@@ -56,7 +56,7 @@
           <li><b>KICK</b> — press it, then aim with the cursor and click (K again kicks to the best space automatically). <b>CHIP</b> is always there too.</li>
           <li><b>S — SET PLAY</b> at the base: call a move from the playbook or drag your players to draw their runs.</li>
         </ul>
-        <p><b>DEFENCE.</b> When they have the ball, the bar switches. At each of their rucks make the <b>line call</b>: <i>Rush</i> (line flies up — beat by kicks in behind), <i>Drift</i> (slide on the inside shoulder), or <i>Hold</i>. Set <b>Compete</b> to send a jackal, <b>Shift</b> numbers to one side, choose <b>1 or 2 deep</b>, or send a <b>Shooter</b> to jump the passing lane. As their carrier arrives, pick the <b>tackle</b>: <i>Chop</i> (safe), <i>Smash</i> (dominant, risk of a high-tackle penalty), <i>Choke</i> (hold him up for a turnover scrum), <i>Jackal</i> (win the next ruck). No call in time and he's caught flat-footed — much more likely to miss.</p>
+        <p><b>DEFENCE.</b> When they have the ball the bar switches. <b>Strategy calls stay on until you change them:</b> <i>Aggression</i> (Passive = hold the line, safer tackles · Balanced = drift · Aggressive = rush up, more dominant hits but more misses and offside risk), <i>At the ruck</i> (compete for the ball or fan out), <i>Numbers</i> (shift men to one side), <i>Backfield</i> (1 or 2 deep) and <i>Tackle type</i> (Chop / Smash / Choke / Jackal — no type set and your men miss more). <b>One-time calls depend on timing:</b> <i>Shoot Up</i> as the pass leaves their hands (early = a hole in your line), <i>Counter-Ruck</i> before their support arrives, <i>Charge Down</i> once their 9 has the ball (too early = offside), <i>Call Mark</i> while their kick is in the air and you'll catch it in your 22.</p>
         <p><b>Timing still matters a little:</b> quick ball catches defenders offside or out of the line; slow ball lets them fold and set. Sit too long at a ruck and the ref calls "use it".</p>
         <p>Keys: <b>Q/A/Z</b> pass left pop/mid/wide · <b>W</b> or <b>Space</b> run · <b>X</b> run to contact · <b>E/D/C</b> pass right pop/mid/wide · <b>Shift/J</b> burst · <b>O</b> offload · <b>1/2</b> pick &amp; go · <b>3/4</b> kick pass · <b>K</b> kick · <b>H</b> chip · <b>G</b> grubber · <b>B</b> box · <b>F</b> 50-22 · <b>R</b> drop goal · <b>T</b> touch · <b>M</b> mark · <b>S</b> set play · <b>P</b> pause</p>
       </div>
@@ -142,8 +142,8 @@
 
       <div id="dbar" class="hidden">
         <div class="grp split3">
-          <div class="gl">LINE CALL — stays until you change it</div>
-          <button data-id="d_rush">RUSH<kbd>Q</kbd></button><button data-id="d_drift">DRIFT<kbd>W</kbd></button><button data-id="d_hold">HOLD<kbd>E</kbd></button>
+          <div class="gl">AGGRESSION — stays on</div>
+          <button data-id="d_passive">PASSIVE<kbd>Q</kbd></button><button data-id="d_balanced">BALANCED<kbd>W</kbd></button><button data-id="d_aggressive">AGGRESSIVE<kbd>E</kbd></button>
         </div>
         <div class="grp split">
           <div class="gl">AT THE RUCK</div>
@@ -157,10 +157,13 @@
           <div class="gl">BACKFIELD</div>
           <button data-id="d_bf1">1 DEEP<kbd>C</kbd></button><button data-id="d_bf2">2 DEEP<kbd>V</kbd></button>
         </div>
-        <div class="grp"><button class="solo" data-id="d_shoot">SHOOTER<kbd>F</kbd></button></div>
         <div class="grp split4">
-          <div class="gl">TACKLE — stays until you change it</div>
+          <div class="gl">TACKLE TYPE — stays on</div>
           <button data-id="t_chop">CHOP<kbd>1</kbd></button><button data-id="t_smash">SMASH<kbd>2</kbd></button><button data-id="t_choke">CHOKE<kbd>3</kbd></button><button data-id="t_jackal">JACKAL<kbd>4</kbd></button>
+        </div>
+        <div class="grp split4 onetime">
+          <div class="gl">ONE-TIME CALLS — timing matters</div>
+          <button data-id="o_shoot">SHOOT UP<kbd>F</kbd></button><button data-id="o_cruck">COUNTER-RUCK<kbd>R</kbd></button><button data-id="o_charge">CHARGE DOWN<kbd>G</kbd></button><button data-id="o_mark">CALL MARK<kbd>M</kbd></button>
         </div>
       </div>
     </section>

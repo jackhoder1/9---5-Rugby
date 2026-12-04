@@ -178,6 +178,8 @@
         m.stats.pensWon++;
         say(m, 'PENALTY to you: ' + s.why + '.', 'good');
         return dead(m, () => penaltyPanel(m, 100 - s.x, s.y, s.why));
+      case 'mark':
+        return dead(m, () => freeKickPanel(m, 100 - s.x, s.y));
       case 'lineout_us':
         say(m, 'Their 50:22 — their throw.', 'bad');
         return dead(m, () => defLineoutPanel(m, s.x, s.side));
@@ -364,7 +366,7 @@
       type: 'scrum', title: 'SCRUM — YOUR FEED', ctx: { x, y },
       options: [
         opt('nine', 'Ball to the 9', 'Clean ball to the 9. Their backs must stay 5m back. Call a play with S.'),
-        opt('eight', 'No. 8 Pick & Go', 'The 8 picks from the base and drives. Great close to the line.'),
+        opt('eight', 'No. 8 Pick & Go', 'The 8 picks from the base and attacks the blind side. Great close to the line.'),
         opt('drive', 'Drive for a Penalty', 'Squeeze their pack. Win a penalty... or give one away.'),
       ],
       chips: [['THEIR PACK', m.str > 0.6 ? 'HEAVY' : m.str < 0.4 ? 'LIGHT' : 'EVEN']],

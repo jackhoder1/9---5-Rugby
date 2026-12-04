@@ -14,7 +14,7 @@
     gold: '#ffd23f', ball: '#c47a2c',
   };
   const KEYS = { q: 'passL_pop', a: 'passL_mid', z: 'passL_wide', w: 'run', ' ': 'run', e: 'passR_pop', d: 'passR_mid', c: 'passR_wide', 1: 'pick_L', 2: 'pick_R', 3: 'kpass_L', 4: 'kpass_R', x: 'contact', g: 'grubber', b: 'box', f: 'k5022', r: 'drop', t: 'touch', m: 'mark', s: 'set', k: 'kick', h: 'chip', j: 'burst', shift: 'burst', o: 'offload' };
-  const DKEYS = { q: 'd_rush', w: 'd_drift', e: 'd_hold', a: 'd_compete', s: 'd_fan', z: 'd_up', x: 'd_down', c: 'd_bf1', v: 'd_bf2', f: 'd_shoot', 1: 't_chop', 2: 't_smash', 3: 't_choke', 4: 't_jackal' };
+  const DKEYS = { q: 'd_passive', w: 'd_balanced', e: 'd_aggressive', a: 'd_compete', s: 'd_fan', z: 'd_up', x: 'd_down', c: 'd_bf1', v: 'd_bf2', 1: 't_chop', 2: 't_smash', 3: 't_choke', 4: 't_jackal', f: 'o_shoot', r: 'o_cruck', g: 'o_charge', m: 'o_mark' };
   const QUEUEABLE = ['passL_pop', 'passL_mid', 'passL_wide', 'run', 'contact', 'passR_pop', 'passR_mid', 'passR_wide', 'burst', 'offload', 'kick', 'chip', 'grubber', 'kpass_L', 'kpass_R'];
   const DEF = () => !!(M && M.w.userDefending);
 
@@ -115,11 +115,11 @@
     if (w.mode !== 'idle' && w.userDefending) {
       const D = w.dcall;
       h += chip('r', 'YOU ARE', 'DEFENDING');
-      h += chip('y', 'LINE', Sim.DEF_SYSTEMS[D.sys].name);
+      h += chip(D.aggr === 'aggressive' ? 'r' : 'y', 'AGGRESSION', (D.aggr || 'balanced').toUpperCase());
       h += chip(D.compete ? 'y' : '', 'RUCK', D.compete ? 'COMPETE' : 'FAN OUT');
       h += chip('', 'DEEP', D.bf || 'AUTO');
       if (D.shift) h += chip('', 'SHIFT', D.shift < 0 ? '↑' : '↓');
-      if (D.shoot) h += chip('y', 'SHOOTER', 'ON');
+      if (w.markCall) h += chip('g', 'MARK', 'CALLED');
       h += chip(D.tackle ? 'y' : 'r', 'TACKLE', D.tackle ? D.tackle.toUpperCase() : 'NOT SET');
       h += chip('', 'THEIR PHASE', w.phase);
       h += chip('', 'TACKLES', w.stats.dTackles + ' MADE / ' + w.stats.dMissed + ' MISSED');
@@ -150,15 +150,17 @@
   function updateDefButtons() {
     const w = M.w, D = w.dcall, dp = w.dpending;
     const ok = !M.panel && !M.next && w.mode !== 'idle' && w.mode !== 'stopped';
+    const once = Sim.defOptions(w);
     $('dbar').classList.toggle('ask', !!dp);
     document.querySelectorAll('#dbar button').forEach((b) => {
       const id = b.dataset.id;
-      b.classList.toggle('on', ok); b.classList.toggle('off', !ok);
-      const sel = id === 'd_' + D.sys || (id === 'd_compete' && D.compete) || (id === 'd_fan' && !D.compete) ||
+      const on = ok && (id.startsWith('o_') ? !!once[id] : true);
+      b.classList.toggle('on', on); b.classList.toggle('off', !on);
+      const sel = id === 'd_' + (D.aggr || 'balanced') || (id === 'd_compete' && D.compete) || (id === 'd_fan' && !D.compete) ||
         (id === 'd_up' && D.shift === -1) || (id === 'd_down' && D.shift === 1) || (id === 'd_bf1' && D.bf === 1) || (id === 'd_bf2' && D.bf === 2) ||
-        (id === 'd_shoot' && D.shoot) || id === 't_' + D.tackle;
+        id === 't_' + D.tackle || (id === 'o_mark' && w.markCall);
       b.classList.toggle('sel', !!sel);
-      const asked = dp && ((dp.kind === 'druck' && /^d_(rush|drift|hold)$/.test(id)) || (dp.kind === 'dtackle' && /^t_/.test(id)));
+      const asked = dp && dp.kind === 'dtackle' && /^t_/.test(id);
       b.style.borderColor = asked ? 'var(--gold)' : '';
     });
   }

@@ -118,6 +118,8 @@ button { font-family: var(--font); cursor: pointer; }
 #bar button.big2 { font-size: 12px; }
 #bar button.queued { border-color: var(--gold) !important; color: var(--gold); }
 #dbar button.sel { background: #2b2410; color: var(--gold); }
+#dbar .onetime button.on { border-color: #d98b2b; }
+#dbar .onetime .gl { color: #d98b2b; }
 #dbar.ask button.on { border-color: var(--good); }
 #bar button kbd, #dbar button kbd { position: absolute; right: 3px; bottom: 2px; font-family: var(--font); font-size: 6px; color: var(--dim); }
 #bar button.on, #dbar button.on { border-color: #3c6b4a; }

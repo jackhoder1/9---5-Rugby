@@ -77,7 +77,7 @@
       },
       fatigue: 0, phase: 0, clockRed: false,
       userDefending: false, dpending: null, queued: null,
-      dcall: { sys: 'drift', compete: false, shift: 0, bf: 0, shoot: false, tackle: null },
+      dcall: { sys: 'drift', aggr: 'balanced', compete: false, shift: 0, bf: 0, tackle: null },
       stats: { lineBreaks: 0, tacklesBeaten: 0, rucks: 0, ruckTime: 0, passes: 0, knockOns: 0, intercepts: 0, offloads: 0,
         dTackles: 0, dMissed: 0, dTurnovers: 0, dIntercepts: 0, dRucks: 0 },
       lastRuckSpeed: 0,
@@ -188,22 +188,18 @@
       p.slotX = s.x; p.slotY = s.y; p.slotK = s.k; p.slotS = s.s;
       p.shooter = false;
     });
-    if (w.userDefending && w.dcall.shoot) {
-      const outs = front.filter((p) => p.slotS === d).sort((a, b) => b.slotK - a.slotK);
-      if (outs[1]) outs[1].shooter = true; // second-last man jumps the passing lane
-    }
     w.Lx = Lx; w.refY = ry; w.dir = d;
   }
 
   // ---------- movement ----------
-  function moveTo(p, x, y, frac) { p.tx = x; p.ty = clamp(y, -1, 71); p.spd = p.maxV * frac; }
+  function moveTo(p, x, y, frac, through) { p.tx = x; p.ty = clamp(y, -1, 71); p.spd = p.maxV * frac; p.through = !!through; }
   function integrate(w, dt) {
     for (const p of w.players) {
       if (p.ground > 0) { p.ground -= dt; p.vx *= 0.8; p.vy *= 0.8; continue; }
       if (p.bound) { p.vx = 0; p.vy = 0; continue; }
       const dx = p.tx - p.x, dy = p.ty - p.y, d = hyp(dx, dy);
       let maxV = p.spd * (p.team === 'A' && p.fwd ? 1 - w.fatigue * 0.2 : 1);
-      const want = d > 0.05 ? Math.min(maxV, d * 2.5) : 0;
+      const want = d > 0.05 ? (p.through ? maxV : Math.min(maxV, d * 2.5)) : 0;
       const dvx = (d > 0.05 ? (dx / d) * want : 0) - p.vx, dvy = (d > 0.05 ? (dy / d) * want : 0) - p.vy;
       const dv = hyp(dvx, dvy), acc = 7 * dt;
       if (dv > acc) { p.vx += (dvx / dv) * acc; p.vy += (dvy / dv) * acc; } else { p.vx += dvx; p.vy += dvy; }
@@ -245,20 +241,43 @@
         continue;
       }
       if (p.run && !p.run.active) { moveTo(p, p.x, p.y, 0.2); continue; }
-      if (p.kOff) { moveTo(p, p.x - 4, p.y, 0.35); continue; } // offside from the kick: retreat, don't play
+      if (p.role === 'onsider') {
+        const offs = w.A.filter((q) => q.kOff);
+        if (!offs.length) p.role = w.chaseTo ? 'chase' : '';
+        else {
+          const mx = Math.max(...offs.map((q) => q.x)), my = offs.reduce((a, q) => a + q.y, 0) / offs.length;
+          moveTo(p, mx + 2, lerp(p.y, my, 0.5), 1.05, true); continue; // sprint past them
+        }
+      }
+      if (p.kOff) { moveTo(p, p.x - 1, p.y, 0.2); continue; } // offside from the kick: stand still / ease back, can't play
       if (p.role === 'toRuck' && w.ruck) {
         const s = p.bindSpot; moveTo(p, s[0], s[1], 1);
         continue;
       }
-      if (p.role === 'chase' && w.chaseTo) { moveTo(p, w.chaseTo.x, w.chaseTo.y, 1); continue; }
-      if (w.ball.state === 'air' && w.ball.air.kind === 'pass' && w.ball.air.target === p.id) { moveTo(p, w.ball.air.to.x, w.ball.air.to.y, 1); continue; }
+      if (p.role === 'chase' && w.chaseTo) {
+        const b = w.ball;
+        if (b.state === 'loose') moveTo(p, b.x + b.vx * 0.35, b.y + b.vy * 0.35, 1, true);
+        else moveTo(p, w.chaseTo.x, w.chaseTo.y, 1, true);
+        continue;
+      }
+      // receiver runs ONTO the ball, not to a stop at the catch point
+      if (w.ball.state === 'air' && w.ball.air.kind === 'pass' && w.ball.air.target === p.id) {
+        // time the run: be at the catch point when the ball is, still moving
+        const a = w.ball.air;
+        const left = Math.max(0.05, a.t0 + a.dur - w.t);
+        const dd = hyp(p.x - a.to.x, p.y - a.to.y);
+        const need = dd / left; // speed needed to arrive exactly on time
+        moveTo(p, a.to.x, a.to.y, clamp(need / p.maxV, 0.5, 1), need > p.maxV * 0.5);
+        if (dd < 1.2) { const sp = hyp(p.vx, p.vy) || 1; moveTo(p, p.x + (p.vx / sp) * 2, p.y + (p.vy / sp) * 2, clamp(sp / p.maxV, 0.5, 1), true); }
+        continue;
+      }
       if (p.id === w.halfback && w.ruck && w.mode === 'ruck') { moveTo(p, w.ruck.base[0], w.ruck.base[1], 1); continue; }
       if (p.id === w.halfback && (w.mode === 'set' || w.mode === 'maul')) { if (w.maul) moveTo(p, w.maul.x - 3, w.maul.y, 0.6); continue; }
       if (p.role === '9' && !inRuck && f) { moveTo(p, f.x - 3.5, f.y - w.dir * 1.5, 0.9); continue; }
       const si = sup.indexOf(p);
       if (si >= 0) {
         const side = si === 0 ? -1 : 1;
-        moveTo(p, Math.min(h.x - 1.8, h.x - 1.8), h.y + side * 2.5, 1);
+        moveTo(p, h.x - 1.8 + h.vx * 0.45, h.y + side * 2.5 + h.vy * 0.45, 1);
         continue;
       }
       let tx = p.slotX + shiftX, ty = p.slotY;
@@ -273,8 +292,11 @@
     if (pend && (pend.kind === 'ruck' || pend.kind === 'set')) { moveTo(h, h.x, h.y, 0.3); return; }
     const c = w.carrier;
     if (!c || c.id !== h.id) { moveTo(h, h.x + 6, h.y, 0.55); return; }
-    if (c.pick) { moveTo(h, c.px, c.py, 1); return; }
-    if (c.mode === 'hold' && !(pend && pend.kind === 'break')) { moveTo(h, h.x + 6, h.y + (h.vy > 0 ? 1 : -1) * 0.5, 0.55); return; }
+    if (c.pick) { moveTo(h, c.px, c.py, 1, true); return; }
+    if (c.mode === 'hold' && !(pend && pend.kind === 'break')) {
+      const sp = hyp(h.vx, h.vy);
+      moveTo(h, h.x + 8, h.y + h.vy * 0.4, clamp(sp / h.maxV, 0.6, 1), true); return;
+    }
     // pick a lane: biggest gap in the wall ahead
     if (w.t >= (c.laneT || 0)) {
       c.laneT = w.t + 0.25;
@@ -291,7 +313,7 @@
       }
       c.lane = best;
     }
-    moveTo(h, h.x + 12, c.lane, c.burstUntil > w.t ? 1.18 : 1);
+    moveTo(h, h.x + 12, c.lane, c.burstUntil > w.t ? 1.18 : 1, true);
   }
 
   // Where should p run to meet the carrier h? (classic interception course)
@@ -348,6 +370,15 @@
       if (p.bound || p.lock) continue;
       if (p.ground > 0) continue;
       if (p.role === 'toRuck' && w.ruck) { moveTo(p, w.ruck.x + 0.6, w.ruck.y, 1); continue; }
+      // one-time calls
+      if (p.shoot && p.shoot.until > w.t) {
+        const tg = w.players[p.shoot.target];
+        if (tg && tg.team === 'A' && tg.ground <= 0) { const ip = intercept(p, tg); moveTo(p, ip[0], ip[1], 1.08, true); continue; }
+      }
+      if (p.charge && p.charge > w.t) {
+        const tg = w.players[w.halfback];
+        if (tg) { moveTo(p, tg.x, tg.y, 1.08); continue; }
+      }
       // offside players retreat first (Law 15)
       if (p.retreat) {
         if (p.x >= w.Lx - 0.1 || (!inRuck && ts > 2.5) || (!inRuck && h && h.x > p.x + 1)) p.retreat = false;
@@ -363,7 +394,7 @@
       }
       if (tacklers.includes(p)) {
         const ip = intercept(p, h);
-        moveTo(p, ip[0], ip[1], 1); continue;
+        moveTo(p, ip[0], ip[1], 1, true); continue;
       }
       if (inRuck) {
         // hold the wall at the offside line; fold round the back, never through
@@ -377,7 +408,7 @@
         continue;
       }
       if (p.role === 'bf') {
-        if (breached && h && bfIdx === 0) { const ip = intercept(p, h); moveTo(p, ip[0], ip[1], 1); bfIdx++; continue; }
+        if (breached && h && bfIdx === 0) { const ip = intercept(p, h); moveTo(p, ip[0], ip[1], 1, true); bfIdx++; continue; }
         bfIdx++;
         const depth = f.x < 50 ? 18 : f.x < 78 ? 13 : 7;
         moveTo(p, Math.max(f.x + depth, p.slotX - 2), lerp(p.slotY, f.y, 0.35), 0.7);
@@ -385,7 +416,7 @@
       }
       // line defender in open play
       if (h && h.team === 'A' && h.x > p.x + 0.6) {
-        if (Math.abs(h.y - p.y) < 10) { const ip = intercept(p, h); moveTo(p, ip[0], ip[1], 1); }
+        if (Math.abs(h.y - p.y) < 10) { const ip = intercept(p, h); moveTo(p, ip[0], ip[1], 1, true); }
         else moveTo(p, h.x + 4, p.y + (h.y - p.y) * 0.25, 0.9); // scramble back behind the ball
         continue;
       }
@@ -487,6 +518,10 @@
     const hb = w.players[w.halfback];
     if (R.availAt && w.t >= R.availAt && !R.available) {
       R.available = true;
+      if (w.userDefending && w.dcall.aggr === 'aggressive' && r() < 0.05) {
+        say(w, 'Ref: your line is off its feet / offside — PENALTY against you.', 'bad');
+        return stopPlay(w, { type: 'penalty_us', x: R.x, y: R.y, why: 'offside at the ruck' });
+      }
       w.lastRuckSpeed = w.t - R.t0;
       w.stats.ruckTime += w.lastRuckSpeed;
     }
@@ -745,7 +780,8 @@
     const dd = hyp(t.x - h.x, t.y - h.y);
     const spd = type === 'wide' ? 17 : type === 'mid' ? 15 : 13;
     const dur = dd / spd + 0.12;
-    let lx = t.x + t.vx * dur, ly = t.y + t.vy * dur;
+    // receivers attack the ball: lead him forward as if he runs onto it at ~5.5 m/s
+    let lx = t.x + Math.max(t.vx, 5.5) * dur, ly = t.y + t.vy * dur;
     if (t.run && t.run.active) { lx = t.x + t.vx * dur; ly = t.y + t.vy * dur; }
     lx = Math.min(lx, h.x + 0.3); // flat or back, never forward
     w.ball.state = 'air';
@@ -757,6 +793,7 @@
     let press = 0;
     for (const d of w.D) if (free(d) && hyp(d.x - h.x, d.y - h.y) < 2) press++;
     w.ball.air.press = press;
+    for (const d of w.D) if (d.shoot && d.shoot.target === t.id && w.t - d.shoot.at < 1.0) d.shoot.good = true;
     w.ball.air.checked = new Set();
   }
 
@@ -768,6 +805,17 @@
     let front = -1e9;
     for (const p of w.A) if (!p.kOff && p.ground <= 0) front = Math.max(front, p.x);
     for (const p of w.A) if (p.kOff && p.x < front) p.kOff = false;
+  }
+
+  // The fastest onside man behind the play sprints through to put team-mates onside (Law 10.7).
+  function pickOnsider(w, h, chasers) {
+    const offs = w.A.filter((q) => q.kOff);
+    if (!offs.length) return;
+    const minX = Math.min(...offs.map((q) => q.x)), my = offs.reduce((a, q) => a + q.y, 0) / offs.length;
+    const cands = w.A.filter((q) => free(q) && !q.kOff && q.x <= minX + 0.5 && !(chasers || []).includes(q));
+    if (!cands.includes(h) && free(h)) cands.push(h);
+    cands.sort((a, b) => (hyp(a.x - minX, a.y - my) / a.maxV) - (hyp(b.x - minX, b.y - my) / b.maxV));
+    if (cands[0]) cands[0].role = 'onsider';
   }
 
   function kick(w, h, kind, to, dur, apex, target) {
@@ -782,10 +830,12 @@
     if (target && !chasers.includes(target) && !target.kOff) chasers.push(target);
     if (kind === 'chip') { h.vx = Math.max(h.vx, 5); }
     chasers.forEach((p) => (p.role = 'chase'));
+    pickOnsider(w, h, chasers);
     w.chaseTo = { x: Math.min(to.x, 104), y: clamp(to.y, 1, 69) };
     w.tPlay = w.t;
-    // charge-down risk for kicks under pressure
-    for (const d of w.D) if (free(d) && hyp(d.x - h.x, d.y - h.y) < 1.6 && d.x > h.x && w.rng() < 0.3) {
+    // charge-down: a called charger arriving on time, or anyone right on top of the kicker
+    for (const d of w.D) if (free(d) && ((d.charge > w.t && hyp(d.x - h.x, d.y - h.y) < 3.2 && w.rng() < 0.55) || (hyp(d.x - h.x, d.y - h.y) < 1.6 && d.x > h.x && w.rng() < 0.3))) {
+      if (w.userDefending) w.stats.dTurnovers++;
       say(w, 'CHARGED DOWN!', 'bad');
       w.ball.state = 'loose'; w.ball.x = h.x + 1; w.ball.y = h.y; w.ball.vx = -3 + w.rng() * 2; w.ball.vy = (w.rng() - 0.5) * 6; w.ball.h = 0; w.ball.lastKick = null;
       return;
@@ -805,6 +855,7 @@
     h.role = 'chase';
     w.A.filter((p) => free(p) && p !== h && !p.kOff).sort((a, b) => hyp(a.x - h.x - 10, a.y - h.y) - hyp(b.x - h.x - 10, b.y - h.y)).slice(0, 2).forEach((p) => (p.role = 'chase'));
     w.chaseTo = { x: h.x + 15, y: h.y };
+    pickOnsider(w, h, [h]);
     say(w, 'Grubber through the line!', 'neutral');
   }
   function dropGoal(w, h) {
@@ -841,7 +892,7 @@
         // the receiver gets there
         const t = w.players[a.target];
         if (u >= 1) {
-          const close = hyp(t.x - b.x, t.y - b.y) < 3 && free(t);
+          const close = hyp(t.x - b.x, t.y - b.y) < 3.5 && free(t);
           let near = 0;
           for (const d of w.D) if (free(d) && hyp(d.x - t.x, d.y - t.y) < 1.2) near = 1;
           const pErr = (a.type === 'wide' ? 0.03 : a.type === 'mid' ? 0.018 : 0.01) + Math.min(0.04, a.press * 0.02) + near * 0.03 + w.fatigue * 0.02;
@@ -958,6 +1009,12 @@
       if (L.x >= 100) { say(w, 'They claim it in-goal. Goal-line drop-out.', 'neutral'); return stopPlay(w, { type: 'dropout' }); }
       say(w, 'Their #' + winner.num + ' takes the high ball.', 'bad');
       winner.x = L.x; winner.y = L.y;
+      if (w.userDefending && w.markCall && !ours && L.x >= 78) {
+        w.markCall = false;
+        say(w, '"MARK!" Clean catch in your 22 — free kick.', 'good');
+        return stopPlay(w, { type: 'mark', x: L.x, y: L.y });
+      }
+      w.markCall = false;
       return stopPlay(w, { type: 'turnover', x: L.x, y: L.y, why: 'Kick claimed', kicked: true, live: true, holder: winner.id });
     }
   }
@@ -1026,7 +1083,9 @@
     let p = w.opp.tackle + 0.06 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (hv > 6.5 ? 0.05 : 0) - (chasing ? 0.25 : 0) - (!h.fwd && tk.fwd ? 0.06 : 0);
     if (c && c.pick) p += 0.08;
     if (c && c.burstUntil > w.t) p -= h.fwd ? 0.08 : 0.15;
-    if (w.userDefending) p = 0.84 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (chasing ? 0.25 : 0) - (c && c.burstUntil > w.t ? 0.12 : 0) + ({ chop: 0.06, smash: -0.07, choke: -0.03, jackal: 0, none: -0.14 }[tt] || 0);
+    if (w.userDefending) p = 0.84 - Math.max(0, td - 1.1) * 0.3 + (helpers ? 0.08 : 0) - (chasing ? 0.25 : 0) - (c && c.burstUntil > w.t ? 0.12 : 0) + ({ chop: 0.06, smash: -0.07, choke: -0.03, jackal: 0, none: -0.14 }[tt] || 0)
+      + ({ passive: 0.03, balanced: 0, aggressive: -0.04 }[w.dcall.aggr] || 0)
+      + (tk.shoot && tk.shoot.target === h.id && tk.shoot.good ? 0.12 : 0);
     if (w.userDefending && tt === 'none') say(w, 'No tackle call — caught flat-footed!', 'bad');
     if (r() < clamp(p, 0.3, 0.96)) {
       if (w.userDefending) w.stats.dTackles++;
@@ -1034,6 +1093,20 @@
       let pDom = closing > 5 && helpers ? 0.25 : closing > 5 ? 0.1 : 0.03;
       if (tt === 'smash') pDom = Math.max(0.35, pDom * 2);
       if (tt === 'chop') pDom *= 0.5;
+      if (w.userDefending) pDom *= { passive: 0.6, balanced: 1, aggressive: 1.5 }[w.dcall.aggr] || 1;
+      // a well-timed shoot: man and ball — he's hit as he catches it
+      if (w.userDefending && tk.shoot && tk.shoot.target === h.id && tk.shoot.good) {
+        pDom = Math.max(pDom, 0.5);
+        if (r() < 0.25) {
+          tk.ground = 0.6; tk.shoot = null; tk.shooter = false;
+          w.stats.dTurnovers++;
+          say(w, 'MAN AND BALL! Your shooter jolts it loose!', 'good');
+          w.ball.state = 'loose'; w.ball.holder = -1; w.ball.x = h.x; w.ball.y = h.y; w.ball.h = 0;
+          w.ball.vx = (r() - 0.5) * 4; w.ball.vy = (r() - 0.5) * 4; w.ball.looseT = w.t; w.ball.ignore = h.id; w.ball.ignoreUntil = w.t + 0.8; w.ball.lastKick = null;
+          h.ground = 0.8; w.carrier = null;
+          return;
+        }
+      }
       const dominant = r() < pDom;
       if (tt === 'smash' && r() < 0.06) {
         tk.ground = 1;
@@ -1193,12 +1266,26 @@
     return { runs, passes };
   }
   // Defensive calls (user defending).
+  // Strategy calls stay until you change them; one-time calls (o_*) depend on timing.
+  const AGGR_SYS = { passive: 'hold', balanced: 'drift', aggressive: 'rush' };
+  function defOptions(w) {
+    const o = { o_shoot: false, o_cruck: false, o_charge: false, o_mark: false };
+    if (!w.userDefending || w.mode === 'stopped' || w.mode === 'idle') return o;
+    const b = w.ball, h = holder(w);
+    const shooting = w.D.some((p) => p.shoot && p.shoot.until > w.t);
+    o.o_shoot = !shooting && (b.state === 'held' || (b.state === 'air' && b.air.kind === 'pass')) && w.mode !== 'maul';
+    o.o_cruck = w.mode === 'ruck' && w.ruck && !w.ruck.available && !w.ruck.countered;
+    o.o_charge = (w.mode === 'ruck' || w.mode === 'set') && !w.D.some((p) => p.charge > w.t);
+    o.o_mark = b.state === 'air' && b.air.kind !== 'pass' && b.air.kind !== 'throw' && !w.markCall;
+    void h;
+    return o;
+  }
+  function flashT(w, good, text) { say(w, text, good ? 'good' : 'bad'); }
   function defCall(w, id) {
-    const D = w.dcall;
+    const D = w.dcall, r = w.rng;
     switch (id) {
-      case 'd_rush': case 'd_drift': case 'd_hold':
-        D.sys = id.slice(2);
-        if (w.dpending && w.dpending.kind === 'druck') w.dpending = null;
+      case 'd_passive': case 'd_balanced': case 'd_aggressive':
+        D.aggr = id.slice(2); D.sys = AGGR_SYS[D.aggr];
         return true;
       case 'd_compete': D.compete = true; return true;
       case 'd_fan': D.compete = false; return true;
@@ -1206,12 +1293,55 @@
       case 'd_down': D.shift = D.shift === 1 ? 0 : 1; redoDefence(w); return true;
       case 'd_bf1': D.bf = D.bf === 1 ? 0 : 1; redoDefence(w); return true;
       case 'd_bf2': D.bf = D.bf === 2 ? 0 : 2; redoDefence(w); return true;
-      case 'd_shoot': D.shoot = !D.shoot; redoDefence(w); return true;
       case 't_chop': case 't_smash': case 't_choke': case 't_jackal':
         D.tackle = id.slice(2);
         if (w.dpending && w.dpending.kind === 'dtackle') w.dpending = null;
         return true;
     }
+    const o = defOptions(w);
+    if (!o[id]) return false;
+    if (id === 'o_shoot') {
+      // shoot at the next receiver; best timed as the pass leaves the hands
+      const b = w.ball, h = holder(w);
+      let tg = null, good = false;
+      if (b.state === 'air' && b.air.kind === 'pass') { tg = w.players[b.air.target]; good = true; }
+      else if (h && h.team === 'A') tg = passTarget(w, h, w.dir || 1, 'mid') || passTarget(w, h, w.dir || 1, 'pop') || passTarget(w, h, -(w.dir || 1), 'pop');
+      if (!tg) return false;
+      const sh = w.D.filter((p) => free(p) && !p.retreat && p.role !== 'bf').sort((a, c) => hyp(a.x - tg.x, a.y - tg.y) - hyp(c.x - tg.x, c.y - tg.y))[0];
+      if (!sh) return false;
+      sh.shoot = { target: tg.id, until: w.t + 1.8, good, at: w.t };
+      sh.shooter = true;
+      flashT(w, good, good ? 'SHOOT! #' + sh.num + ' flies out of the line as the pass goes — well timed.' : '#' + sh.num + ' shoots up at their #' + tg.num + '...');
+      return true;
+    }
+    if (id === 'o_cruck') {
+      const R = w.ruck;
+      R.countered = true;
+      const early = R.att.length < 2 && w.t - R.t0 < 1.4;
+      const bodies = w.D.filter((p) => free(p) && !p.retreat && p.role !== 'bf').sort((a, c) => hyp(a.x - R.x, a.y - R.y) - hyp(c.x - R.x, c.y - R.y)).slice(0, 2);
+      bodies.forEach((p) => { p.x = R.x + 0.7; p.y = R.y + (r() - 0.5); p.bound = true; R.def.push(p.id); });
+      if (r() < 0.06) { flashT(w, false, 'Counter-ruck off your feet — PENALTY against you.'); stopPlay(w, { type: 'penalty_us', x: R.x, y: R.y, why: 'off feet at the ruck' }); return true; }
+      if (r() < (early ? 0.4 : 0.12)) {
+        w.stats.dTurnovers++;
+        flashT(w, true, early ? 'COUNTER-RUCK! Timed perfectly — you drive over the ball!' : 'Counter-ruck wins it — late, but it works!');
+        stopPlay(w, { type: 'turnover', x: R.x, y: R.y, why: 'Counter-ruck', live: true, holder: bodies[0] ? bodies[0].id : null });
+        return true;
+      }
+      R.availAt = (R.availAt || w.t) + (early ? 1.3 : 0.6); R.slowed = true;
+      flashT(w, early, early ? 'Counter-ruck slows their ball right down.' : 'Counter-ruck too late — two men out of your line.');
+      return true;
+    }
+    if (id === 'o_charge') {
+      const hb = w.players[w.halfback];
+      const ch = w.D.filter((p) => free(p) && p.role !== 'bf').sort((a, c) => hyp(a.x - hb.x, a.y - hb.y) - hyp(c.x - hb.x, c.y - hb.y))[0];
+      if (!ch) return false;
+      const ballOut = w.pending && (w.pending.kind === 'ruck' || w.pending.kind === 'set');
+      if (!ballOut && r() < 0.45) { flashT(w, false, 'Charged too early — OFFSIDE. Penalty against you.'); stopPlay(w, { type: 'penalty_us', x: hb.x + 1, y: hb.y, why: 'offside at the ruck' }); return true; }
+      ch.charge = w.t + 1.2;
+      flashT(w, ballOut, ballOut ? '#' + ch.num + ' charges the 9!' : '#' + ch.num + ' charges early — got away with it.');
+      return true;
+    }
+    if (id === 'o_mark') { w.markCall = true; flashT(w, true, 'Catcher calls for the mark...'); return true; }
     return false;
   }
   // Drawn runner lines (absolute points) for the next phase.
@@ -1238,7 +1368,7 @@
     for (const p of w.players) {
       p.x = 100 - p.x; p.vx = -p.vx; p.tx = 100 - p.tx;
       p.team = p.team === 'A' ? 'D' : 'A';
-      p.bound = false; p.lock = null; p.run = null; p.retreat = false; p.kOff = false; p.shooter = false;
+      p.bound = false; p.lock = null; p.run = null; p.retreat = false; p.kOff = false; p.shooter = false; p.shoot = null; p.charge = 0;
       if (p.role === 'chase' || p.role === 'toRuck') p.role = '';
       if (p.ground > 1.2) p.ground = 0.6;
     }
@@ -1277,13 +1407,18 @@
     if (w.mode === 'stopped') return;
     contact(w, dt);
     runScript(w);
+    for (const p of w.D) if (p.shoot && p.shoot.until <= w.t) {
+      if (!p.shoot.good && w.userDefending) say(w, 'Your shooter jumped early — there was a hole behind him.', 'bad');
+      p.shoot = null; p.shooter = false;
+    }
     if (w.ball.state === 'held' || w.mode === 'ruck') { for (const p of w.A) p.kOff = false; } else kickOnside(w);
     if (w.advantage && w.t - w.advantage.t > 5) { w.advantage = null; say(w, 'Advantage over.', 'neutral'); }
   }
 
   // ---------- scenario setups ----------
   function resetPlayers(w) {
-    w.players.forEach((p) => { p.ground = 0; p.bound = false; p.lock = null; p.run = null; p.retreat = false; p.role = ''; p.vx = 0; p.vy = 0; });
+    w.players.forEach((p) => { p.ground = 0; p.bound = false; p.lock = null; p.run = null; p.retreat = false; p.role = ''; p.vx = 0; p.vy = 0; p.shoot = null; p.charge = 0; p.shooter = false; p.kOff = false; });
+    w.markCall = false;
     w.mode = 'play'; w.ruck = null; w.sp = null; w.maul = null; w.pending = null; w.carrier = null; w.script = null;
     w.queuedRuns = null; w.advantage = null; w.stop = null; w.chaseTo = null; w.spTimer = null; w.events = [];
     w.phase = 0; w.tPlay = w.t; w.dpending = null; w.jackalNext = false;
@@ -1437,7 +1572,8 @@
         ballPlayed(w);
         eight.ground = 0;
         w.ball.state = 'held'; w.ball.holder = eight.id;
-        w.carrier = { id: eight.id, mode: 'run', pick: true, px: sp.x + 10, py: sp.y + w.dir * 2, startX: eight.x };
+        // No. 8 picks and attacks the blind (short) side
+        w.carrier = { id: eight.id, mode: 'run', pick: true, px: sp.x + 10, py: clamp(sp.y - w.dir * 5, 3, 67), startX: eight.x };
       } };
       return;
     }
@@ -1449,7 +1585,7 @@
   }
 
   return {
-    createWorld, step, options, act, aimSpot, kickRange, applyPlay, setRuns, previewPlay, defCall,
+    createWorld, step, options, act, aimSpot, kickRange, defOptions, applyPlay, setRuns, previewPlay, defCall,
     setupRuck, setupCatch, setupTap, setupLineout, lineoutThrow, setupScrum, scrumBall,
     goalProb, convProb, makeRng, holder, DEF_SYSTEMS,
   };
