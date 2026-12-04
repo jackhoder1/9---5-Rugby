@@ -1074,7 +1074,7 @@
     }
     // tackle
     // your defence: decide the tackle as the carrier arrives
-    if (w.userDefending && c && !c.tackleAsked && !w.dpending && !w.dcall.tackle) {
+    if (false && w.userDefending && c && !c.tackleAsked && !w.dpending && !w.dcall.tackle) {
       let nd = 1e9;
       for (const d of w.D) if (free(d) && !d.retreat) nd = Math.min(nd, hyp(d.x - h.x, d.y - h.y));
       if (nd < 6) { c.tackleAsked = true; w.dpending = { kind: 'dtackle', t: w.t }; }

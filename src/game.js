@@ -51,6 +51,10 @@
   let hoverId = null;
   let bookOpen = false, bookTab = 'plays', bookSel = null, bookHover = null;
   let aiming = false, aimPt = null; // Kick: aim with the cursor
+  // Defence focus: hold SPACE (or the FOCUS button) to slow the game; drains a bar that refills
+  const FOCUS_DRAIN = 28, FOCUS_REGEN = 7; // per real second (full bar ≈ 3.6s of focus, ≈ 14s to refill)
+  let focus = 100, focusHeld = false;
+  const focusing = () => focusHeld && focus > 0 && DEF() && !M.panel && !M.next;
   let drawRuns = {};       // id -> [[x,y]]
   let drag = null;
   let panelOpenedAt = 0;
@@ -66,6 +70,7 @@
     settings.sound = $('optSound').checked;
     settings.live = $('optDef').value === 'live';
     M = Match.create({ oppStrength: settings.opp, length: settings.length, liveDefence: settings.live });
+    focus = 100; focusHeld = false;
     M.teams.us = 'NINE-FIVE';
     $('feed').innerHTML = '';
     closeBook();
@@ -151,10 +156,15 @@
     const w = M.w, D = w.dcall, dp = w.dpending;
     const ok = !M.panel && !M.next && w.mode !== 'idle' && w.mode !== 'stopped';
     const once = Sim.defOptions(w);
+    const f = focusing();
     $('dbar').classList.toggle('ask', !!dp);
+    $('dbar').classList.toggle('focusing', f);
+    $('focusFill').style.transform = 'scaleX(' + (focus / 100).toFixed(3) + ')';
+    $('focusBox').classList.toggle('low', focus < 25);
     document.querySelectorAll('#dbar button').forEach((b) => {
       const id = b.dataset.id;
-      const on = ok && (id.startsWith('o_') ? !!once[id] : true);
+      if (!id) return;
+      const on = ok && (id.startsWith('o_') ? !!once[id] && f : true);
       b.classList.toggle('on', on); b.classList.toggle('off', !on);
       const sel = id === 'd_' + (D.aggr || 'balanced') || (id === 'd_compete' && D.compete) || (id === 'd_fan' && !D.compete) ||
         (id === 'd_up' && D.shift === -1) || (id === 'd_down' && D.shift === 1) || (id === 'd_bf1' && D.bf === 1) || (id === 'd_bf2' && D.bf === 2) ||
@@ -189,7 +199,12 @@
   }
   function press(id) {
     if (!M || paused) return;
-    if (DEF()) { if (!M.panel && !M.next && Sim.defCall(M.w, id)) beep(660, 0.05); return; }
+    if (DEF()) {
+      if (M.panel || M.next) return;
+      if (id.startsWith('o_') && !focusing()) { flash('HOLD SPACE TO FOCUS', 'bad'); return; }
+      if (Sim.defCall(M.w, id)) beep(660, 0.05);
+      return;
+    }
     if (id === 'set') { if (bookOpen) closeBook(); else openBook(); return; }
     if (bookOpen || M.panel || M.next) return;
     if (!M.w.pending && queueState() && QUEUEABLE.includes(id)) { M.w.queued = M.w.queued === id ? null : id; beep(520, 0.04); return; }
@@ -352,9 +367,21 @@
     if (M.panel && /^[1-6]$/.test(k)) return choosePanel(+k - 1);
     if (bookOpen && /^[1-9]$/.test(k)) { bookSel = +k - 1; renderBook(); return; }
     if (bookOpen && k === 'enter') return runSelected();
-    if (DEF()) { if (DKEYS[k]) { e.preventDefault(); press(DKEYS[k]); } return; }
+    if (DEF()) {
+      if (k === ' ') { e.preventDefault(); if (!e.repeat) focusHeld = true; return; }
+      if (DKEYS[k]) { e.preventDefault(); press(DKEYS[k]); }
+      return;
+    }
     if (KEYS[k]) { e.preventDefault(); press(KEYS[k]); }
   });
+
+  window.addEventListener('keyup', (e) => { if (e.key === ' ') focusHeld = false; });
+  window.addEventListener('blur', () => { focusHeld = false; });
+  // touch / mouse: hold the FOCUS box
+  const fb = $('focusBox');
+  fb.addEventListener('pointerdown', (e) => { e.preventDefault(); focusHeld = true; fb.setPointerCapture(e.pointerId); });
+  fb.addEventListener('pointerup', () => { focusHeld = false; });
+  fb.addEventListener('pointercancel', () => { focusHeld = false; });
 
   // ---------- fit the pitch to the window (no scrolling, whatever the browser) ----------
   let lastFit = '';
@@ -388,8 +415,10 @@
       const w = M.w;
       let target = 1;
       if (aiming && !Sim.options(w).kick.ok) aiming = false;
+      if (focusing()) { focus = Math.max(0, focus - FOCUS_DRAIN * rdt); if (focus <= 0) { focusHeld = false; flash('OUT OF FOCUS', 'bad'); } }
+      else focus = Math.min(100, focus + FOCUS_REGEN * rdt * (M.next || M.panel ? 2 : 1));
       if (M.panel || M.next || bookOpen || aiming) target = 0;
-      else if (w.dpending) target = settings.think === 0 ? 0.3 : settings.think < 0.1 ? 0.5 : 0.65; // defence: light slow-mo, first tackle call only
+      else if (w.userDefending) target = focusing() ? (settings.think === 0 ? 0.08 : 0.22) : 1; // defence: you choose when to slow it
       else if (w.pending && !w.userDefending) { target = settings.think; if (w.pending.kind === 'contact') scale = Math.min(scale, 0.2); } // the hit is close: brake hard
       // ease into slow-mo, snap back out quickly once you have chosen
       const k = target < scale ? 1 - Math.exp(-rdt * 9) : 1 - Math.exp(-rdt * 6);
@@ -442,7 +471,7 @@
       const grd = g.createRadialGradient(VW / 2, VH / 2, VH * 0.35, VW / 2, VH / 2, VW * 0.7);
       grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,' + (0.45 * slow).toFixed(3) + ')');
       g.fillStyle = grd; g.fillRect(0, 0, VW, VH);
-      const txt = w.dpending ? (w.dpending.kind === 'druck' ? 'LINE CALL' : 'TACKLE CALL') : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : 'YOUR CALL') : '';
+      const txt = w.userDefending ? (focusing() ? 'FOCUS — ONE-TIME CALLS LIVE' : '') : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : 'YOUR CALL') : '';
       if (txt && !M.panel) {
         g.font = '14px "Press Start 2P", monospace'; g.fillStyle = COL.gold; g.textAlign = 'right';
         g.fillText((settings.think === 0 ? '' : 'SLOW-MO · ') + txt, VW - 16, 30); g.textAlign = 'start';
