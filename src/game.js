@@ -13,10 +13,13 @@
     us: '#3d7bff', usDark: '#122a73', them: '#e5483b', themDark: '#6e140d',
     gold: '#ffd23f', ball: '#c47a2c',
   };
-  const KEYS = { q: 'passL_pop', a: 'passL_wide', w: 'run', ' ': 'run', e: 'passR_pop', d: 'passR_wide', z: 'pick_L', x: 'pick_R', c: 'kpass_L', v: 'kpass_R', g: 'grubber', b: 'box', f: 'k5022', r: 'drop', t: 'touch', m: 'mark', s: 'set' };
+  const KEYS = { q: 'passL_pop', a: 'passL_wide', w: 'run', ' ': 'run', e: 'passR_pop', d: 'passR_wide', z: 'pick_L', x: 'pick_R', c: 'kpass_L', v: 'kpass_R', g: 'grubber', b: 'box', f: 'k5022', r: 'drop', t: 'touch', m: 'mark', s: 'set', k: 'kick', h: 'chip', j: 'burst', shift: 'burst', o: 'offload' };
+  const DKEYS = { q: 'd_rush', w: 'd_drift', e: 'd_hold', a: 'd_compete', s: 'd_fan', z: 'd_up', x: 'd_down', c: 'd_bf1', v: 'd_bf2', f: 'd_shoot', 1: 't_chop', 2: 't_smash', 3: 't_choke', 4: 't_jackal' };
+  const QUEUEABLE = ['passL_pop', 'passL_wide', 'run', 'passR_pop', 'passR_wide', 'burst', 'offload', 'kick', 'chip', 'grubber', 'kpass_L', 'kpass_R'];
+  const DEF = () => !!(M && M.w.userDefending);
 
   // ---------- settings / screens ----------
-  const settings = { length: 'standard', opp: 0.5, think: 0.04, sound: true };
+  const settings = { length: 'standard', opp: 0.5, think: 0.04, sound: true, live: true };
   function show(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id)); }
   $('btnHow').onclick = () => show('how');
   $('btnBack').onclick = () => show('title');
@@ -60,7 +63,8 @@
     settings.opp = +$('optOpp').value;
     settings.think = +$('optThink').value;
     settings.sound = $('optSound').checked;
-    M = Match.create({ oppStrength: settings.opp, length: settings.length });
+    settings.live = $('optDef').value === 'live';
+    M = Match.create({ oppStrength: settings.opp, length: settings.length, liveDefence: settings.live });
     M.teams.us = 'NINE-FIVE';
     $('feed').innerHTML = '';
     closeBook();
@@ -83,7 +87,7 @@
     const t = e.text;
     if (e.tone === 'score') { flash(/DROP/.test(t) ? 'DROP GOAL!' : /PENALTY TRY/.test(t) ? 'PENALTY TRY!' : /Penalty goal/.test(t) ? 'GOAL!' : /TRY/.test(t) ? 'TRY!' : '', ''); beep(523, 0.1); setTimeout(() => beep(784, 0.2), 110); }
     else if (e.tone === 'oppscore') beep(160, 0.25, 'sawtooth', 0.04);
-    else if (e.tone === 'whistle') { whistle(); flash(t.split('  ')[0], ''); }
+    else if (e.tone === 'whistle') { whistle(); if (/TIME/.test(t)) flash(t.split('  ')[0], ''); }
     else if (/LINE BREAK/.test(t)) flash('LINE BREAK!', 'good');
     else if (/INTERCEPT|KNOCK-ON|JACKAL|STOLEN|CHARGED/.test(t)) flash(t.match(/INTERCEPT|KNOCK-ON|JACKAL|STOLEN|CHARGED/)[0] + '!', 'bad');
     else if (/PENALTY to you|50:22|TURNOVER|ADVANTAGE/.test(t)) flash(t.match(/PENALTY|50:22|TURNOVER|ADVANTAGE/)[0] + (/ADVANTAGE/.test(t) ? '' : '!'), 'good');
@@ -107,7 +111,20 @@
   function updateChips() {
     const w = M.w;
     let h = '';
-    if (w.mode !== 'idle') {
+    if (w.mode !== 'idle' && w.userDefending) {
+      const D = w.dcall;
+      h += chip('r', 'YOU ARE', 'DEFENDING');
+      h += chip(w.dpending && w.dpending.kind === 'druck' ? 'y' : '', 'LINE', Sim.DEF_SYSTEMS[D.sys].name);
+      h += chip(D.compete ? 'y' : '', 'RUCK', D.compete ? 'COMPETE' : 'FAN OUT');
+      h += chip('', 'DEEP', D.bf || 'AUTO');
+      if (D.shift) h += chip('', 'SHIFT', D.shift < 0 ? '↑' : '↓');
+      if (D.shoot) h += chip('y', 'SHOOTER', 'ON');
+      if (D.tackle) h += chip('y', 'NEXT TACKLE', D.tackle.toUpperCase());
+      h += chip('', 'THEIR PHASE', w.phase);
+      h += chip('', 'TACKLES', w.stats.dTackles + ' MADE / ' + w.stats.dMissed + ' MISSED');
+      const off = w.A.filter((p) => p.ground <= 0 && w.ruck && p.x > w.ruck.x + 1).length;
+      void off;
+    } else if (w.mode !== 'idle') {
       h += chip(w.opp.sys === 'rush' ? 'y' : '', 'DEFENCE', Sim.DEF_SYSTEMS[w.opp.sys].name);
       h += chip('', 'PHASE', w.phase);
       if (w.lastRuckSpeed) { const rs = w.lastRuckSpeed; h += chip(rs < 3 ? 'g' : rs < 5 ? 'y' : 'r', 'RUCK', rs.toFixed(1) + 's ' + (rs < 3 ? 'QUICK' : rs < 5 ? 'OK' : 'SLOW')); }
@@ -125,15 +142,42 @@
     const w = M.w, h = Sim.holder(w);
     return !!(w.pending && w.pending.kind === 'gather' && h && h.x <= 22 && !M.panel);
   }
+  function queueState() {
+    const w = M.w, b = w.ball;
+    return !w.userDefending && b.state === 'air' && b.air.kind === 'pass' && !b.air.scripted && w.players[b.air.target].team === 'A' && !M.panel && !M.next;
+  }
+  function updateDefButtons() {
+    const w = M.w, D = w.dcall, dp = w.dpending;
+    const ok = !M.panel && !M.next && w.mode !== 'idle' && w.mode !== 'stopped';
+    $('dbar').classList.toggle('ask', !!dp);
+    document.querySelectorAll('#dbar button').forEach((b) => {
+      const id = b.dataset.id;
+      b.classList.toggle('on', ok); b.classList.toggle('off', !ok);
+      const sel = id === 'd_' + D.sys || (id === 'd_compete' && D.compete) || (id === 'd_fan' && !D.compete) ||
+        (id === 'd_up' && D.shift === -1) || (id === 'd_down' && D.shift === 1) || (id === 'd_bf1' && D.bf === 1) || (id === 'd_bf2' && D.bf === 2) ||
+        (id === 'd_shoot' && D.shoot) || id === 't_' + D.tackle;
+      b.classList.toggle('sel', !!sel);
+      const asked = dp && ((dp.kind === 'druck' && /^d_(rush|drift|hold)$/.test(id)) || (dp.kind === 'dtackle' && /^t_/.test(id)));
+      b.style.borderColor = asked ? 'var(--gold)' : '';
+    });
+  }
   function updateButtons() {
-    const live = !!(M.w.pending && !M.panel && !M.next && !bookOpen);
-    const o = live ? Sim.options(M.w) : null;
+    const def = DEF();
+    $('bar').classList.toggle('hidden', def);
+    $('dbar').classList.toggle('hidden', !def);
+    if (def) { lastOpts = null; return updateDefButtons(); }
+    const ready = !M.panel && !M.next && !bookOpen;
+    const o = ready ? Sim.options(M.w) : null;
+    const q = ready && queueState();
+    const live = ready && (!!M.w.pending || Object.values(o).some((x) => x.ok));
     lastOpts = o;
-    $('bar').classList.toggle('live', live);
+    $('bar').classList.toggle('live', !!M.w.pending);
     document.querySelectorAll('#bar button').forEach((b) => {
       const id = b.dataset.id;
-      const ok = live && (id === 'mark' ? markAvailable() : o[id] && o[id].ok);
+      let ok = live && (id === 'mark' ? markAvailable() : o[id] && o[id].ok);
+      if (q && QUEUEABLE.includes(id)) ok = true;
       b.classList.toggle('on', !!ok); b.classList.toggle('off', !ok);
+      b.classList.toggle('queued', !!(M.w.queued === id && q));
       if (id === 'drop' && o && o.drop.ok) b.firstChild.textContent = 'DROP ' + Math.round(o.drop.pct * 100) + '%';
       else if (id === 'drop') b.firstChild.textContent = 'DROP GOAL';
       if (id === 'touch' && o && o.touch.ok && o.touch.end) b.firstChild.textContent = 'KICK DEAD';
@@ -142,15 +186,17 @@
   }
   function press(id) {
     if (!M || paused) return;
+    if (DEF()) { if (!M.panel && !M.next && Sim.defCall(M.w, id)) beep(660, 0.05); return; }
     if (id === 'set') { if (bookOpen) closeBook(); else openBook(); return; }
-    if (bookOpen || M.panel || M.next || !M.w.pending) return;
+    if (bookOpen || M.panel || M.next) return;
+    if (!M.w.pending && queueState() && QUEUEABLE.includes(id)) { M.w.queued = M.w.queued === id ? null : id; beep(520, 0.04); return; }
     if (id === 'mark') { if (markAvailable()) { Match.callMark(M); beep(700, 0.06); } return; }
     const o = Sim.options(M.w)[id];
     if (!o || !o.ok) return;
     if (Object.keys(drawRuns).length) { Sim.setRuns(M.w, drawRuns); drawRuns = {}; }
     if (Match.act(M, id)) { beep(660, 0.05); hoverId = null; }
   }
-  document.querySelectorAll('#bar button').forEach((b) => {
+  document.querySelectorAll('#bar button, #dbar button').forEach((b) => {
     b.addEventListener('click', () => press(b.dataset.id));
     b.addEventListener('mouseenter', () => (hoverId = b.dataset.id));
     b.addEventListener('mouseleave', () => { if (hoverId === b.dataset.id) hoverId = null; });
@@ -206,12 +252,14 @@
     allPlays().forEach((p, i) => {
       const b = document.createElement('button');
       b.className = 'copt' + (bookSel === i ? ' sel' : '');
-      b.innerHTML = '<span><span class="k">' + (i + 1) + '</span> ' + p.name + '</span><span class="d">' + (p.desc || 'Your drawn play: runner lines only.') + '</span>';
+      b.innerHTML = '<span><span class="k">' + (i + 1) + '</span> ' + p.name + '</span>';
       b.onclick = () => { bookSel = i; renderBook(); };
       b.ondblclick = () => { bookSel = i; runSelected(); };
       list.appendChild(b);
     });
     $('btnRunPlay').disabled = bookSel == null;
+    const sp = allPlays()[bookSel];
+    $('playDesc').textContent = sp ? sp.desc || 'Your drawn play: runner lines only.' : 'Pick a play to preview it on the pitch.';
   }
   function runSelected() {
     const p = allPlays()[bookSel]; if (!p) return;
@@ -243,7 +291,8 @@
     const rc = cv.getBoundingClientRect();
     const sx = ((ev.clientX - rc.left) / rc.width) * VW, sy = ((ev.clientY - rc.top) / rc.height) * VH;
     const ppm = PPM * cam.z;
-    return { x: cam.x + (sx - VW / 2) / ppm, y: cam.y + (sy - VH / 2) / ppm };
+    const ux = cam.x + (sx - VW / 2) / ppm;
+    return { x: DEF() ? 100 - ux : ux, y: cam.y + (sy - VH / 2) / ppm };
   }
   cv.addEventListener('pointerdown', (ev) => {
     if (!bookOpen || bookTab !== 'draw') return;
@@ -275,6 +324,7 @@
     if (M.panel && /^[1-6]$/.test(k)) return choosePanel(+k - 1);
     if (bookOpen && /^[1-9]$/.test(k)) { bookSel = +k - 1; renderBook(); return; }
     if (bookOpen && k === 'enter') return runSelected();
+    if (DEF()) { if (DKEYS[k]) { e.preventDefault(); press(DKEYS[k]); } return; }
     if (KEYS[k]) { e.preventDefault(); press(KEYS[k]); }
   });
 
@@ -289,7 +339,7 @@
       const w = M.w;
       let target = 1;
       if (M.panel || M.next || bookOpen) target = 0;
-      else if (w.pending) target = settings.think;
+      else if ((w.pending && !w.userDefending) || w.dpending) target = settings.think;
       // ease into slow-mo, snap back out quickly once you have chosen
       const k = target < scale ? 1 - Math.exp(-rdt * 9) : 1 - Math.exp(-rdt * 6);
       scale = lerp(scale, target, k);
@@ -302,7 +352,7 @@
       }
       if (M.over && !evQueue.length && !M.events.length) return fullTime();
       // a new decision: chime once
-      const pk = w.pending ? w.pending.kind + w.pending.t.toFixed(2) : '';
+      const pk = w.dpending ? w.dpending.kind + w.dpending.t.toFixed(2) : w.pending && !w.userDefending ? w.pending.kind + w.pending.t.toFixed(2) : '';
       if (pk && pk !== lastPendingKey) beep(990, 0.04, 'triangle', 0.03);
       lastPendingKey = pk;
     }
@@ -314,7 +364,9 @@
   }
 
   // ---------- drawing ----------
-  function S(x, y) { const ppm = PPM * cam.z; return [VW / 2 + (x - cam.x) * ppm, VH / 2 + (y - cam.y) * ppm]; }
+  // Sim coordinates -> screen. When you defend, the sim's attacking team is the rival,
+  // so the picture is mirrored to keep YOUR try line on the left.
+  function S(x, y) { const ppm = PPM * cam.z; const ux = DEF() ? 100 - x : x; return [VW / 2 + (ux - cam.x) * ppm, VH / 2 + (y - cam.y) * ppm]; }
   function draw() {
     const w = M.w;
     const slow = 1 - clamp(scale);
@@ -322,7 +374,7 @@
     cam.z = lerp(cam.z, zTarget, 0.08);
     const ppm = PPM * cam.z;
     const halfW = VW / 2 / ppm, halfH = VH / 2 / ppm;
-    const fx = w.ball.x + 6, fy = w.ball.y;
+    const fx = (w.userDefending ? 100 - w.ball.x - 6 : w.ball.x + 6), fy = w.ball.y;
     cam.x = lerp(cam.x, clamp(fx, -12 + halfW, 112 - halfW), 0.06);
     cam.y = lerp(cam.y, halfH * 2 >= 74 ? 35 : clamp(fy, -2 + halfH, 72 - halfH), 0.06);
     g.fillStyle = '#1d4f26'; g.fillRect(0, 0, VW, VH);
@@ -338,9 +390,10 @@
       const grd = g.createRadialGradient(VW / 2, VH / 2, VH * 0.35, VW / 2, VH / 2, VW * 0.7);
       grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,' + (0.45 * slow).toFixed(3) + ')');
       g.fillStyle = grd; g.fillRect(0, 0, VW, VH);
-      if (w.pending && !M.panel) {
-        g.font = '14px "Press Start 2P", monospace'; g.fillStyle = COL.gold;
-        g.fillText(settings.think === 0 ? 'YOUR CALL' : 'SLOW-MO · YOUR CALL', VW - 330, VH - 18);
+      const txt = w.dpending ? (w.dpending.kind === 'druck' ? 'LINE CALL' : 'TACKLE CALL') : w.pending && !w.userDefending ? 'YOUR CALL' : '';
+      if (txt && !M.panel) {
+        g.font = '14px "Press Start 2P", monospace'; g.fillStyle = COL.gold; g.textAlign = 'right';
+        g.fillText((settings.think === 0 ? '' : 'SLOW-MO · ') + txt, VW - 16, 30); g.textAlign = 'start';
       }
     }
   }
@@ -367,7 +420,7 @@
     [0, 100].forEach((m) => { const [x, y0] = S(m, 32.2), [, y1] = S(m, 37.8); g.fillStyle = '#fff'; g.fillRect(x - 2, y0, 5, y1 - y0); g.fillRect(x - 4, y0 - 3, 9, 6); g.fillRect(x - 4, y1 - 3, 9, 6); });
     g.font = '12px "Press Start 2P", monospace'; g.fillStyle = 'rgba(232,242,224,0.3)';
     [[22, '22'], [50, '50'], [78, '22']].forEach(([m, t]) => { const [x, y] = S(m, 2.5); g.fillText(t, x + 6, y + 10); });
-    const [ax, ay] = S(105, 35); g.fillStyle = 'rgba(255,210,63,0.35)'; g.fillText('>>', ax - 12, ay + 6);
+    const [ax, ay] = S(105, 35); g.fillStyle = 'rgba(255,210,63,0.35)'; g.fillText(DEF() ? '<<' : '>>', ax - 12, ay + 6);
   }
 
   function dashed(x0, y0, x1, y1, col, wdt, dash) {
@@ -412,7 +465,7 @@
     const h = Sim.holder(w);
     const one = (p) => {
       const [x, y] = S(p.x, p.y);
-      const us = p.team === 'A';
+      const us = (p.team === 'A') !== w.userDefending;
       const col = us ? COL.us : COL.them, dark = us ? COL.usDark : COL.themDark;
       g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x - sz / 2 + 2, y - sz / 2 + 3, sz, sz);
       if (p.ground > 0 && !p.bound) {
@@ -420,7 +473,7 @@
         return;
       }
       g.fillStyle = dark; g.fillRect(x - sz / 2 - 2, y - sz / 2 - 2, sz + 4, sz + 4);
-      g.fillStyle = p.retreat ? '#ff9a8f' : col; g.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+      g.fillStyle = p.retreat ? (us ? '#9fc0ff' : '#ff9a8f') : col; g.fillRect(x - sz / 2, y - sz / 2, sz, sz);
       if (p === h) { g.strokeStyle = COL.gold; g.lineWidth = 3; g.strokeRect(x - sz / 2 - 5, y - sz / 2 - 5, sz + 10, sz + 10); }
       g.font = 'bold 10px monospace'; g.fillStyle = '#fff'; g.textAlign = 'center';
       g.fillText(String(p.num), x, y + 4); g.textAlign = 'start';
@@ -469,6 +522,8 @@
       ['Passes', ws.passes], ['Knock-ons', ws.knockOns], ['Intercepts thrown', ws.intercepts],
       ['Penalties won', st.pensWon], ['Penalties conceded', st.pensConceded], ['Turnovers', st.turnovers],
       ['Lineouts won', st.lineoutsWon + '/' + (st.lineoutsWon + st.lineoutsLost)], ['Rival tries', st.oppTries],
+      ['DEFENCE — tackles made', ws.dTackles], ['Tackles missed', ws.dMissed], ['Turnovers won', ws.dTurnovers + ws.dIntercepts],
+      ['Lineout steals', st.lineoutSteals], ['Offloads', ws.offloads],
     ];
     $('ftStats').innerHTML = rows.map((r) => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('');
     M = null;

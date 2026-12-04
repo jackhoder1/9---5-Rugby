@@ -9,8 +9,7 @@ make the call from a **fixed bar of buttons**.
 - **The 5 calls the lineout.** When the ball goes into touch, your lock calls the throw.
 - **The captain calls the penalty.** Goal, corner, tap, or scrum.
 
-This build is **offense only**. You control the attack. The defence is a full AI
-side, and the opposition's own possessions are simulated in one line of text.
+You play **both ways**: you call the attack when you have the ball and the defence when they do.
 
 ---
 
@@ -39,7 +38,13 @@ side, and the opposition's own possessions are simulated in one line of text.
 | Drop Goal (shows %) | R | A back in range (≥15%) |
 | Kick to Touch / Kick Dead | T | In your own 22 (direct to touch keeps the ground), or when the clock is red to end the half |
 | Mark | M | Clean catch from their kick inside your 22 |
+| Burst | Shift / J | Once per carry: +18% pace for 1.6s and a step (tackle −15%, −8% for forwards) |
+| Offload | O | Carry with the ball free: if he's tackled (not dominantly) with support within 4m, 62% (backs) / 50% (forwards) he gets it away; 15% of the failures go to ground |
+| Kick | K | Always on: long kick (40m, 28m for a forward) into the channel furthest from their defenders |
+| Chip | H | Short kick over the line; the kicker chases his own kick |
 | Set Play | S | At the base of a ruck, scrum or lineout |
+
+**You don't have to wait for slow-mo.** While your carrier is running, every pass/kick/Burst/Offload button stays live at full speed. While a pass is in the air, press a button to **queue** the receiver's move. It fires the instant he catches, with no slowdown, which is how you get the ball through hands fast enough to beat a rush.
 
 Hovering a button draws its preview on the pitch: who the pass goes to, or where the kick lands.
 
@@ -60,6 +65,23 @@ While you think, the world keeps creeping at about 4% speed in Slow-mo crawl mod
 
 - **Playbook**: Crash Ball 12, 10 Loop, Switch 13, Miss 12, Out the Back, Blindside Wrap. Selecting one previews the runner lines (blue) and the pass chain (gold). Run it and the passes happen automatically; the last receiver gets your next decision.
 - **Draw it up**: drag any blue player to draw his run. The runs start the moment the ball leaves the base, and then you choose the pass or kick yourself. **Save to playbook** stores the drawn play in your browser, relative to the ruck and the open side, so it works anywhere on the pitch.
+
+### Defence mode (you defend)
+
+When they have the ball, the bar switches to defensive calls. Their attack is run by an AI that reads overlaps (attackers vs defenders on each side), picks and goes near the line, and kicks from deep. The view is mirrored so **your try line is always on the left**.
+
+| Call | Keys | Effect |
+|---|---|---|
+| Line: Rush / Drift / Hold | Q / W / E | Commits your call at each of their rucks. **Rush** 5.6 m/s, edges shoot up. **Drift** 3.0 m/s, slides with the ball on the inside shoulder. **Hold** 1.8 m/s, stays connected and gives up ground for safety |
+| Ruck: Compete / Fan out | A / S | Compete sends a jackal (up to 6m away): 36% steal if he beats their support, but 14% of failed contests are penalised for hands in the ruck. Fan out puts everyone in the line |
+| Shift ↑ / ↓ | Z / X | Move two defenders' worth of numbers to that side of the ruck |
+| 1 deep / 2 deep | C / V | Override the backfield (default: 2 in your half, 1 in theirs, 0 near your line) |
+| Shooter | F | Your second-last defender jumps the passing lane: 70% intercept on a wide pass that goes near him, but he leaves a hole if they hold the ball |
+| Tackle: Chop / Smash / Choke / Jackal | 1–4 | Asked as their carrier closes (<6m). **Chop** +6% success, half the dominance. **Smash** −7% success, ≥35% dominant, 6% high-tackle penalty. **Choke** −3%, then 22–32% held up = turnover scrum. **Jackal** sets up a +22% steal at the next ruck |
+
+Defensive decision points: each of their rucks or set pieces (**line call**), and each carry about to reach your line (**tackle call**). If you don't choose a tackle before contact, it's a chop. Their lineouts let you choose where to contest, guided by a "hooker eyeing" tell that is right 65% of the time; contesting the right zone cuts their win rate by about a third. At their scrums you choose shove or hold.
+
+"Their attack: Simulated" on the title screen brings back the one-line summaries if you only want to attack.
 
 ---
 
@@ -138,7 +160,7 @@ The bots can't read the wall, so these are a floor. A human picking gaps should 
 
 ## 5. Roadmap
 
-1. **Defence mode.** Run the wall yourself: choose rush vs drift per phase, compete or fan at rucks, fold calls.
+1. Smarter opposition attack (set plays, reading your line speed).
 2. Player ratings and squads (pace, handling, tackle, kicking).
 3. Offloads in the tackle, chip-and-chase, a switch-pass button.
 4. Season mode / Retro Bowl-style franchise.

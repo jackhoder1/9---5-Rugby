@@ -27,18 +27,21 @@ Best in landscape. Pick **Thinking time → Chess** on the title screen to freez
 | **Z / X** | Pick & go left / right (at a ruck) |
 | **C / V** | Kick pass left / right |
 | **G** grubber · **B** box kick · **F** 50-22 · **R** drop goal · **T** kick to touch · **M** mark |
+| **Shift/J** burst · **O** offload · **K** kick · **H** chip | |
 | **S** | Set play: run a playbook move, or drag players to draw their runs |
 | **P** | Pause |
 
-Faded buttons aren't available right now. Hover a button to preview the pass or kick on the pitch.
+Faded buttons aren't available right now. Buttons stay live while your carrier runs, and pressing one while a pass is in the air queues the receiver's move.
 
-## What's in this build (offense only)
+**Defence:** Q/W/E rush/drift/hold · A/S compete/fan · Z/X shift numbers · C/V 1 or 2 deep · F shooter · 1–4 chop/smash/choke/jackal tackle. Hover a button to preview the pass or kick on the pitch.
+
+## What's in this build
 
 - 30-player live simulation. The defence is a connected wall: guards at the ruck, matched numbers each side, fold round the back, two deep, drift or rush line speed. Only the nearest defenders tackle. See [DESIGN.md](DESIGN.md) for the research behind it.
 - Rucks with real support arrival, jackal threats and offside defenders who have to retreat (advantage played).
 - Lineouts called by the 5 (read their jumpers), mauls, scrums, penalties (goal % / corner / tap / scrum), free kicks, the mark, kick returns, 50:22s, grubbers, crossfield kicks, drop goals.
 - Playbook with 6 moves plus your own drawn plays, saved in your browser.
-- Opposition possessions are simulated in one line; defence controls come next.
+- Defence mode: their AI attacks, you make the line call at every ruck and pick the tackle as their carrier arrives. Contest their lineouts and scrums.
 
 ## Files
 

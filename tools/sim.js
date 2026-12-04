@@ -55,6 +55,8 @@ function panelPick(m, r, bot) {
     return (cand.find((o) => o.id === 'maul') || cand.find((o) => o.id === 'quick') || cand[0] || ok[0]).id;
   }
   if (P.type === 'scrum') return 'nine';
+  if (P.type === 'dlineout') return bot === 'random' ? pick(r, ok).id : (P.chips[0][1] || 'FRONT').toLowerCase();
+  if (P.type === 'dscrum') return 'hold';
   if (P.type === 'restart') return 'long';
   return ok[0].id;
 }
@@ -62,6 +64,7 @@ function panelPick(m, r, bot) {
 const dt = 1 / 30;
 for (const [name, bot] of Object.entries(bots)) {
   if (only && only !== name) continue;
+  let oppT = 0, dT = 0, dM = 0, dTO = 0;
   let us = 0, them = 0, wins = 0, dec = 0, stuck = 0, breaks = 0, tries = 0, rucks = 0, ruckT = 0, passes = 0, ko = 0, beaten = 0, errors = 0;
   for (let i = 0; i < N; i++) {
     const r = Sim.makeRng(1000 + i);
@@ -72,21 +75,31 @@ for (const [name, bot] of Object.entries(bots)) {
         m.events.length = 0;
         if (m.next) { Match.advance(m); continue; }
         if (m.panel) { Match.choosePanel(m, panelPick(m, r, name)); sinceDecision = 0; continue; }
-        if (m.w.pending) {
+        if (m.w.pending && !m.w.userDefending) {
           const c = bot(m, r);
           if (c.play) Sim.applyPlay(m.w, c.play); else Match.act(m, c.id);
           sinceDecision = 0;
         }
+        if (m.w.dpending) {
+          if (m.w.dpending.kind === 'druck') {
+            if (name === 'smart') { Sim.defCall(m.w, r() < 0.3 ? 'd_compete' : 'd_fan'); Sim.defCall(m.w, 'd_drift'); }
+            else Sim.defCall(m.w, pick(r, ['d_rush', 'd_drift', 'd_hold']));
+          } else Sim.defCall(m.w, name === 'smart' ? 't_chop' : pick(r, ['t_chop', 't_smash', 't_choke', 't_jackal']));
+          sinceDecision = 0;
+        }
+        if (m.w.userDefending && m.w.pending) sinceDecision = 0;
         Match.update(m, dt);
         sinceDecision += dt;
         if (sinceDecision > 60) { stuck++; console.log('STUCK', name, i, m.w.mode, m.w.ball.state, m.w.pending, m.w.ruck && { avail: m.w.ruck.available, att: m.w.ruck.att.length }); break; }
       }
     } catch (e) { errors++; console.log('ERR', e.stack.split('\n').slice(0, 4).join(' | ')); }
     us += m.score.us; them += m.score.them; if (m.score.us > m.score.them) wins++;
+    oppT += m.stats.oppTries; dT += m.w.stats.dTackles; dM += m.w.stats.dMissed; dTO += m.w.stats.dTurnovers;
     dec += m.stats.decisions; tries += m.stats.tries; breaks += m.w.stats.lineBreaks; rucks += m.w.stats.rucks; ruckT += m.w.stats.ruckTime; passes += m.w.stats.passes; ko += m.w.stats.knockOns; beaten += m.w.stats.tacklesBeaten;
   }
   console.log(name.padEnd(7), 'score', (us / N).toFixed(1), '-', (them / N).toFixed(1), '| win', Math.round((wins / N) * 100) + '%',
     '| decisions', (dec / N).toFixed(0), '| tries', (tries / N).toFixed(2), '| breaks', (breaks / N).toFixed(1),
     '| rucks', (rucks / N).toFixed(0), 'avg ruck', (ruckT / Math.max(1, rucks)).toFixed(2) + 's', '| passes', (passes / N).toFixed(0),
+    '| opp tries', (oppT / N).toFixed(2), '| def tackles', (dT / N).toFixed(0), 'missed', (dM / N).toFixed(0), 'def TOs', (dTO / N).toFixed(1),
     '| knock-ons', (ko / N).toFixed(1), '| beaten', (beaten / N).toFixed(1), stuck ? '| STUCK ' + stuck : '', errors ? '| ERRORS ' + errors : '');
 }

@@ -20,9 +20,10 @@
       teams: { us: 'NINE-FIVE', them: 'RIVALS' },
       score: { us: 0, them: 0 }, half: 1, clock: 0,
       factor: LENGTHS[opts.length || 'standard'] || 5,
+      live: opts.liveDefence !== false,
       str: opts.oppStrength != null ? opts.oppStrength : 0.5,
       panel: null, next: null, over: false, events: [],
-      stats: { tries: 0, conversions: 0, penGoals: 0, dropGoals: 0, pensWon: 0, pensConceded: 0, turnovers: 0, lineoutsWon: 0, lineoutsLost: 0, oppTries: 0, maxPhases: 0, decisions: 0 },
+      stats: { tries: 0, conversions: 0, penGoals: 0, dropGoals: 0, pensWon: 0, pensConceded: 0, turnovers: 0, lineoutsWon: 0, lineoutsLost: 0, oppTries: 0, maxPhases: 0, decisions: 0, oppPoints: 0, lineoutSteals: 0 },
     };
     say(m, 'Kick-off! ' + m.teams.them + ' kick to you.', 'whistle');
     kickoffReceive(m);
@@ -30,6 +31,9 @@
   }
 
   function say(m, text, tone = 'neutral') { m.events.push({ text, tone }); }
+  // Which side the user is on for the next scenario.
+  function ATK(m) { m.w.userDefending = false; return Sim; }
+  function DEF(m) { m.w.userDefending = true; return Sim; }
   const halfEnd = (m) => (m.half === 1 ? HALF : HALF * 2);
   function drainWorld(m) { while (m.w.events.length) m.events.push(m.w.events.shift()); }
 
@@ -37,6 +41,10 @@
   function update(m, dt) {
     if (m.over || m.panel || m.next) return;
     const w = m.w;
+    if (w.userDefending && w.pending && w.mode !== 'stopped') {
+      if (w.aiAt == null) w.aiAt = w.t + ((w.pending.kind === 'ruck' || w.pending.kind === 'set') ? 0.35 + m.r() * 0.6 : 0.12 + m.r() * 0.25);
+      if (w.t >= w.aiAt) { w.aiAt = null; oppDecide(m); }
+    } else w.aiAt = null;
     Sim.step(w, dt);
     if (w.mode !== 'stopped') m.clock += dt * m.factor;
     w.clockRed = m.clock >= halfEnd(m) && (m.half === 1 || m.score.us >= m.score.them);
@@ -70,6 +78,7 @@
   function handleStop(m, s) {
     const r = m.r, w = m.w;
     m.clock += 25;
+    if (w.userDefending) return handleDefStop(m, s);
     switch (s.type) {
       case 'try': case 'pentry': {
         const pts = s.type === 'pentry' ? 7 : 5;
@@ -89,10 +98,12 @@
         return dead(m, () => { say(m, m.teams.them + ' kick off to you.', 'neutral'); kickoffReceive(m); });
       case 'turnover':
         m.stats.turnovers++;
-        return simOpp(m, s.x, { tryBonus: s.bonus || 0, kicked: s.kicked });
+        if (!m.live) return simOpp(m, s.x, { tryBonus: s.bonus || 0, kicked: s.kicked });
+        return dead(m, () => theirBall(m, 100 - s.x, s.y, s.why));
       case 'touch_them':
         m.stats.turnovers++;
-        return simOpp(m, s.x, {});
+        if (!m.live) return simOpp(m, s.x, {});
+        return dead(m, () => defLineoutPanel(m, 100 - s.x, s.y < 35 ? 1 : -1));
       case 'penalty_us':
         m.stats.pensWon++;
         say(m, 'PENALTY to you: ' + s.why + '.', 'good');
@@ -100,15 +111,168 @@
       case 'penalty_them':
         m.stats.pensConceded++;
         say(m, 'PENALTY against you: ' + s.why + '.', 'bad');
-        return simOpp(m, s.x, { penBonus: 0.25, tryBonus: s.x < 40 ? 0.05 : 0 });
+        if (!m.live) return simOpp(m, s.x, { penBonus: 0.25, tryBonus: s.x < 40 ? 0.05 : 0 });
+        return dead(m, () => oppPenalty(m, 100 - s.x, s.y));
       case 'lineout_us':
         return dead(m, () => lineoutPanel(m, s.x, s.side, {}));
       case 'dropout':
-        return dead(m, () => { say(m, 'Drop-out comes to you.', 'neutral'); Sim.setupCatch(w, 58 + r() * 8, 12 + r() * 46, 15); });
+        return dead(m, () => { say(m, 'Drop-out comes to you.', 'neutral'); ATK(m).setupCatch(w, 58 + r() * 8, 12 + r() * 46, 15); });
       case 'halfend':
         m.clock = Math.max(m.clock, halfEnd(m));
         return (m.next = () => endHalf(m));
     }
+  }
+
+  // ---------- live defence: their ball ----------
+  // x here is in THEIR attacking frame (they attack towards 100).
+  function theirBall(m, xs, y, why) {
+    const w = m.w;
+    xs = clamp(xs, 3, 97);
+    if (why === 'Knock-on' || why === 'Use it') return defScrumPanel(m, xs, y);
+    if (why === 'Kick claimed') { say(m, 'They field your kick. DEFEND.', 'neutral'); return DEF(m).setupCatch(w, xs, y, 13); }
+    if (why === 'Intercept') { say(m, 'They are away on the intercept — scramble!', 'bad'); return DEF(m).setupCatch(w, xs, y, 6); }
+    say(m, 'Their ball. DEFEND.', 'neutral');
+    DEF(m).setupRuck(w, xs, y, { scrambled: true });
+  }
+
+  function handleDefStop(m, s) {
+    const r = m.r, w = m.w, name = m.teams.them;
+    switch (s.type) {
+      case 'try': case 'pentry': {
+        const pts = s.type === 'pentry' ? 7 : 5;
+        m.score.them += pts; m.stats.oppTries++; m.stats.oppPoints += pts;
+        say(m, name + (s.type === 'pentry' ? ' get a PENALTY TRY' : ' SCORE') + '.  +' + pts, 'oppscore');
+        if (s.type === 'try') {
+          const cp = Sim.convProb(s.y) * (0.8 + 0.3 * m.str);
+          if (r() < cp) { m.score.them += 2; m.stats.oppPoints += 2; say(m, 'They convert.  +2', 'oppscore'); }
+          else say(m, 'Conversion misses.', 'neutral');
+        }
+        m.clock += 60;
+        return dead(m, () => { say(m, 'Your kick-off.', 'neutral'); restartPanel(m); });
+      }
+      case 'dropgoal':
+        m.score.them += 3; m.stats.oppPoints += 3;
+        say(m, name + ' drop a goal.  +3', 'oppscore');
+        return dead(m, () => { say(m, 'Your kick-off.', 'neutral'); restartPanel(m); });
+      case 'turnover': {
+        const x = clamp(100 - s.x, 3, 97);
+        if (s.why === 'Knock-on' || s.why === 'Use it' || /choke/.test(s.why || '')) {
+          say(m, 'Scrum to you.', 'good');
+          return dead(m, () => scrumPanel(m, x, s.y));
+        }
+        if (s.why === 'Kick claimed') return dead(m, () => { say(m, 'You field their kick.', 'neutral'); ATK(m).setupCatch(w, x, s.y, 13); });
+        say(m, 'TURNOVER! Your ball.', 'good');
+        return dead(m, () => ATK(m).setupRuck(w, x, s.y, { scrambled: true }));
+      }
+      case 'touch_them':
+        say(m, 'Your lineout.', 'neutral');
+        return dead(m, () => lineoutPanel(m, 100 - s.x, s.y < 35 ? 1 : -1, {}));
+      case 'penalty_us': // their attack won a penalty off your defence
+        m.stats.pensConceded++;
+        say(m, 'PENALTY to ' + name + ': ' + s.why + '.', 'bad');
+        return dead(m, () => oppPenalty(m, s.x, s.y));
+      case 'penalty_them': // their attack infringed
+        m.stats.pensWon++;
+        say(m, 'PENALTY to you: ' + s.why + '.', 'good');
+        return dead(m, () => penaltyPanel(m, 100 - s.x, s.y, s.why));
+      case 'lineout_us':
+        say(m, 'Their 50:22 — their throw.', 'bad');
+        return dead(m, () => defLineoutPanel(m, s.x, s.side));
+      case 'dropout':
+        say(m, 'Your goal-line drop-out.', 'neutral');
+        return dead(m, () => DEF(m).setupCatch(w, 58 + r() * 8, 12 + r() * 46, 15));
+      case 'halfend':
+        m.clock = Math.max(m.clock, halfEnd(m));
+        return (m.next = () => endHalf(m));
+    }
+  }
+
+  // Their penalty (xs in their frame): goal, corner, or tap.
+  function oppPenalty(m, xs, y) {
+    const r = m.r, w = m.w, name = m.teams.them;
+    xs = clamp(xs, 6, 94); y = clamp(y, 5, 65);
+    const gp = Sim.goalProb(xs, y, false);
+    if (100 - xs < 8 && r() < 0.35) { say(m, name + ' tap and go!', 'bad'); return DEF(m).setupTap(w, xs, y); }
+    if (gp > 0.62) {
+      m.clock += 60;
+      if (r() < gp) {
+        m.score.them += 3; m.stats.oppPoints += 3;
+        say(m, name + ' kick the penalty goal (' + pct(gp) + ').  +3', 'oppscore');
+        return dead(m, () => { say(m, 'Your kick-off.', 'neutral'); restartPanel(m); });
+      }
+      say(m, name + ' miss the penalty (' + pct(gp) + '). Your 22 drop-out.', 'good');
+      return dead(m, () => DEF(m).setupCatch(w, 52 + r() * 8, 12 + r() * 46, 15));
+    }
+    const lx = Math.min(94, xs + 18 + r() * 16);
+    say(m, name + ' kick to touch. Their lineout at your ' + Math.round(100 - lx) + '.', 'bad');
+    return dead(m, () => defLineoutPanel(m, lx, y < 35 ? 1 : -1));
+  }
+
+  // Their lineout: you choose where to contest.
+  function defLineoutPanel(m, xs, side) {
+    const r = m.r;
+    xs = clamp(xs, 6, 94);
+    DEF(m).setupLineout(m.w, xs, side);
+    const dist = 100 - xs;
+    const calls = dist <= 25 ? ['front', 'middle', 'back', 'maul', 'maul'] : ['front', 'front', 'middle', 'middle', 'back'];
+    const call = pick(r, calls);
+    const zone = call === 'maul' ? 'middle' : call;
+    const tell = r() < 0.65 ? zone : pick(r, ['front', 'middle', 'back'].filter((k) => k !== zone));
+    m.panel = {
+      type: 'dlineout', title: 'THEIR LINEOUT — CONTEST IT', ctx: { xs, side, call },
+      options: [
+        opt('front', 'Contest Front', 'Lift at the front. Steal chance if they throw there.'),
+        opt('middle', 'Contest Middle', 'Lift in the middle.'),
+        opt('back', 'Contest Back', 'Lift at the back.'),
+        opt('sack', 'Stay Down — Sack the Maul', 'No jump. Bodies ready to stop the drive.'),
+      ],
+      chips: [['THEIR HOOKER EYEING', tell.toUpperCase()], ['FROM YOUR LINE', Math.round(dist) + 'M']],
+    };
+  }
+  function defScrumPanel(m, xs, y) {
+    DEF(m).setupScrum(m.w, xs, y);
+    m.panel = {
+      type: 'dscrum', title: 'THEIR SCRUM — YOUR PACK', ctx: { xs, y },
+      options: [
+        opt('push', 'Go for the Shove', 'Win a penalty or a turnover... or give one away.'),
+        opt('hold', 'Hold Steady', 'Safe. Let them have it, defend the next phase.'),
+      ],
+      chips: [['THEIR PACK', m.str > 0.6 ? 'HEAVY' : m.str < 0.4 ? 'LIGHT' : 'EVEN']],
+    };
+  }
+
+  // Their attack's decision maker (when you are defending).
+  function edgeOf(w, h, side) {
+    let a = 0, d = 0;
+    for (const p of w.A) if (p !== h && p.ground <= 0 && !p.bound) { const l = (p.y - h.y) * side; if (l > 2 && l < 25 && p.x <= h.x + 1) a++; }
+    for (const p of w.D) if (p.ground <= 0 && !p.bound) { const l = (p.y - h.y) * side; if (l > 2 && l < 25) d++; }
+    return a - d;
+  }
+  function oppDecide(m) {
+    const w = m.w, r = m.r, h = Sim.holder(w);
+    if (!h || !w.pending) return;
+    const o = Sim.options(w);
+    const has = (id) => o[id] && o[id].ok;
+    const k = w.pending.kind, toLine = 100 - h.x;
+    const eL = edgeOf(w, h, -1), eR = edgeOf(w, h, 1);
+    const S = eR >= eL ? 'R' : 'L', edge = Math.max(eL, eR);
+    const go = (id) => (has(id) ? Sim.act(w, id) : Sim.act(w, 'run'));
+    if (w.clockRed && m.score.them > m.score.us && has('touch')) return go('touch');
+    if (k === 'ruck' || k === 'set') {
+      if (toLine < 5 && r() < 0.65) return go('pick_' + S);
+      if (h.x < 22) return go(r() < 0.55 && has('box') ? 'box' : 'touch');
+      if (h.x < 40 && r() < 0.3 && has('box')) return go('box');
+      if (edge >= 1 && r() < 0.5 && has('pass' + S + '_wide')) return go('pass' + S + '_wide');
+      if (has('pass' + S + '_pop')) return go('pass' + S + '_pop');
+      return go('run');
+    }
+    if (k === 'gather' && h.x < 22) return go(r() < 0.7 ? 'kick' : 'run');
+    if (k === 'gather' && h.x < 45 && r() < 0.45) return go('kick');
+    if (toLine < 18 && r() < 0.08 && has('grubber')) return go('grubber');
+    if (edge >= 1 && r() < 0.55 && has('pass' + S + '_pop')) return go('pass' + S + '_pop');
+    if (edge >= 2 && r() < 0.5 && has('pass' + S + '_wide')) return go('pass' + S + '_wide');
+    if (r() < 0.1 && has('offload')) return go('offload');
+    return go('run');
   }
 
   // ---------- opposition possession (simulated) ----------
@@ -134,13 +298,13 @@
         return dead(m, () => { say(m, 'Your kick-off.', 'neutral'); restartPanel(m); });
       }
       say(m, name + ' miss a penalty goal. Drop-out to you.', 'good');
-      return dead(m, () => Sim.setupCatch(m.w, 25 + r() * 12, 10 + r() * 50, 14));
+      return dead(m, () => ATK(m).setupCatch(m.w, 25 + r() * 12, 10 + r() * 50, 14));
     }
     if (x < 35) {
       if (r() < 0.55) {
         const nx = Math.max(3, x - r() * 8);
         say(m, 'Goal-line stand! You turn them over at the ' + Math.round(nx) + '.', 'good');
-        return dead(m, () => Sim.setupRuck(m.w, nx, 10 + r() * 50, { scrambled: true }));
+        return dead(m, () => ATK(m).setupRuck(m.w, nx, 10 + r() * 50, { scrambled: true }));
       }
       m.stats.pensWon++;
       say(m, 'They are pinged for holding on. PENALTY to you.', 'good');
@@ -150,7 +314,7 @@
     if (r2 < 0.12) {
       const nx = clamp(x - r() * 20, 6, 90);
       say(m, 'TURNOVER! Your jackal wins it back at the ' + Math.round(nx) + ' — their D is scrambled.', 'good');
-      return dead(m, () => Sim.setupRuck(m.w, nx, 8 + r() * 54, { scrambled: true }));
+      return dead(m, () => ATK(m).setupRuck(m.w, nx, 8 + r() * 54, { scrambled: true }));
     }
     if (r2 < 0.55) {
       const lx = clamp(x - 15 - r() * 25, 6, 90);
@@ -159,7 +323,7 @@
     }
     const cx = clamp(x - 25 - r() * 20, 4, 70);
     say(m, name + ' kick long. You field it at the ' + Math.round(cx) + '.', 'neutral');
-    return dead(m, () => Sim.setupCatch(m.w, cx, 10 + r() * 50, 16 + r() * 8));
+    return dead(m, () => ATK(m).setupCatch(m.w, cx, 10 + r() * 50, 16 + r() * 8));
   }
 
   function kickoffReceive(m) {
@@ -170,7 +334,7 @@
       m.stats.turnovers++;
       return simOpp(m, x, {});
     }
-    Sim.setupCatch(m.w, x, y, 11);
+    ATK(m).setupCatch(m.w, x, y, 11);
   }
 
   // ---------- panels (set-piece & penalty calls) ----------
@@ -178,7 +342,7 @@
 
   function lineoutPanel(m, x, side, o) {
     const r = m.r;
-    Sim.setupLineout(m.w, x, side);
+    ATK(m).setupLineout(m.w, x, side);
     const read = pick(r, ['front', 'middle', 'back']);
     const cue = r() < 0.75 ? read : pick(r, ['front', 'middle', 'back'].filter((k) => k !== read));
     const dist = 100 - x;
@@ -190,7 +354,7 @@
     m.panel = { type: 'lineout', title: 'LINEOUT — THE 5 CALLS IT', options, ctx: { x, side, read, cue }, chips: [['THEIR JUMPERS', 'STACKED ' + cue.toUpperCase()], ['TO GO', Math.round(dist) + 'M']] };
   }
   function scrumPanel(m, x, y) {
-    Sim.setupScrum(m.w, x, y);
+    ATK(m).setupScrum(m.w, x, y);
     m.panel = {
       type: 'scrum', title: 'SCRUM — YOUR FEED', ctx: { x, y },
       options: [
@@ -209,11 +373,11 @@
     options.push(opt('corner', 'Kick to the Corner', 'Kick for touch. YOUR throw at the lineout — the 5 calls it.'));
     options.push(opt('tap', 'Quick Tap & Go', 'Tap it now while they are still retreating 10m.'));
     options.push(opt('scrum', 'Take the Scrum', 'Backs get space off the set piece.'));
-    Sim.setupTap(m.w, x, y); m.w.pending = null; m.w.mode = 'idle';
+    ATK(m).setupTap(m.w, x, y); m.w.pending = null; m.w.mode = 'idle';
     m.panel = { type: 'penalty', title: 'PENALTY — CAPTAIN\'S CALL', options, ctx: { x, y, gp }, chips: [['FOR', why.toUpperCase()], ['GOAL', pct(gp)]] };
   }
   function freeKickPanel(m, x, y) {
-    Sim.setupTap(m.w, x, y); m.w.pending = null; m.w.mode = 'idle';
+    ATK(m).setupTap(m.w, x, y); m.w.pending = null; m.w.mode = 'idle';
     m.panel = {
       type: 'freekick', title: 'FREE KICK — MARK!', ctx: { x, y },
       options: [
@@ -274,7 +438,7 @@
         m.clock += 60;
         if (r() < c.gp) { m.score.us += 3; m.stats.penGoals++; say(m, 'Penalty goal is GOOD (' + pct(c.gp) + ').  +3', 'score'); return dead(m, () => { say(m, m.teams.them + ' kick off to you.', 'neutral'); kickoffReceive(m); }); }
         say(m, 'Penalty goal MISSES (' + pct(c.gp) + ').', 'bad');
-        return dead(m, () => { say(m, '22 drop-out — they kick it to you.', 'neutral'); Sim.setupCatch(w, 55 + r() * 12, 10 + r() * 50, 15); });
+        return dead(m, () => { say(m, '22 drop-out — they kick it to you.', 'neutral'); ATK(m).setupCatch(w, 55 + r() * 12, 10 + r() * 50, 15); });
       }
       if (id === 'corner') {
         m.clock += 40;
@@ -285,21 +449,44 @@
       }
       if (id === 'scrum') return scrumPanel(m, c.x, c.y);
       say(m, 'QUICK TAP!', 'good');
-      Sim.setupTap(w, c.x, c.y);
+      ATK(m).setupTap(w, c.x, c.y);
       return;
     }
     if (P.type === 'freekick') {
       if (id === 'kick') { const lx = Math.min(70, c.x + 28 + r() * 14); say(m, 'Kicked out at the ' + Math.round(lx) + '. Their throw.', 'neutral'); return simOpp(m, lx, {}); }
-      Sim.setupTap(w, c.x, c.y); return;
+      ATK(m).setupTap(w, c.x, c.y); return;
     }
     if (P.type === 'restart') {
       if (id === 'short') {
-        if (r() < 0.3) { say(m, 'Short kick-off REGATHERED!', 'good'); return Sim.setupRuck(w, 61, 15 + r() * 40, { scrambled: true }); }
+        if (r() < 0.3) { say(m, 'Short kick-off REGATHERED!', 'good'); return ATK(m).setupRuck(w, 61, 15 + r() * 40, { scrambled: true }); }
         say(m, 'They take the short kick-off.', 'neutral');
-        return simOpp(m, 61, {});
+        if (!m.live) return simOpp(m, 61, {});
+        return DEF(m).setupCatch(w, 39, 15 + r() * 40, 7);
       }
       say(m, 'Long kick-off — they take it at their 22.', 'neutral');
-      return simOpp(m, 82, { tryBonus: -0.02 });
+      if (!m.live) return simOpp(m, 82, { tryBonus: -0.02 });
+      return DEF(m).setupCatch(w, 16 + r() * 6, 12 + r() * 46, 16);
+    }
+    if (P.type === 'dlineout') {
+      const call = c.call, zone = call === 'maul' ? 'middle' : call;
+      let win = { front: 0.95, middle: 0.9, maul: 0.9, back: 0.84 }[call];
+      if (id === zone) win -= 0.33;
+      if (id === 'sack') win += 0.04;
+      const won = r() < win;
+      w.maulWeak = id === 'sack' && call === 'maul';
+      if (!won) m.stats.lineoutSteals++;
+      say(m, won ? 'Their ' + zone + ' ball is safe.' : 'STOLEN! You read the throw.', won ? 'neutral' : 'good');
+      return Sim.lineoutThrow(w, call, won);
+    }
+    if (P.type === 'dscrum') {
+      if (id === 'push') {
+        const roll = r();
+        const pFor = 0.22 - 0.12 * (m.str - 0.5), pAg = 0.14 + 0.12 * (m.str - 0.5);
+        if (roll < pFor) { m.stats.pensWon++; say(m, 'Your pack drives them off the ball — PENALTY to you!', 'good'); return penaltyPanel(m, 100 - c.xs, c.y, 'scrum penalty'); }
+        if (roll < pFor + pAg) { m.stats.pensConceded++; say(m, 'Your loosehead goes down — PENALTY to them.', 'bad'); return oppPenalty(m, c.xs, c.y); }
+        say(m, 'Shove holds. Ball out to their 9.', 'neutral');
+      }
+      return Sim.scrumBall(w, 'nine');
     }
   }
 
