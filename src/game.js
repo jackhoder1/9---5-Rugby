@@ -410,7 +410,7 @@
     const tag = C.fwd > 0 ? (w.ball.state === 'air' && w.ball.air.kind === 'pass' ? 'SHOOT UP' : 'DRIVE') : C.fwd < 0 ? 'SAFE' : C.lat ? 'SHIFT' : 'YOU';
     g.fillStyle = '#000'; g.fillText(tag, x + 1, y - 23); g.fillStyle = '#6fe3ff'; g.fillText(tag, x, y - 24);
     g.font = '9px "Press Start 2P", monospace'; g.fillStyle = 'rgba(111,227,255,0.85)';
-    g.fillText('↑ DRIVE  ↓ SAFE  ←→ SHIFT LINE', x, y + 32);
+    g.fillText('→ DRIVE  ← SAFE  ↑↓ SHIFT LINE', x, y + 32);
     g.textAlign = 'start';
     if (Math.abs(w.lineShift || 0) > 0.5) {
       const [sx0, sy0] = S(w.Lx, 35 + w.lineShift * 2);
@@ -531,8 +531,9 @@
         focus = Math.max(0, focus - FOCUS_DRAIN * rdt);
         if (focus <= 0) { focusHeld = false; flash('OUT OF FOCUS', 'bad'); }
         ctrlId = Sim.pickControl(w, ctrlId);
-        // ↑ = towards the attack (drive), ↓ = back off; ← = your left (up the screen), → = your right
-        w.ctrl = ctrlId == null ? null : { id: ctrlId, fwd: (arrows.up ? 1 : 0) - (arrows.down ? 1 : 0), lat: (arrows.right ? 1 : 0) - (arrows.left ? 1 : 0) };
+        // screen directions: the attack comes from the right, so → = drive at them, ← = back off,
+        // ↑ / ↓ = slide up / down the screen (the whole line shifts with you)
+        w.ctrl = ctrlId == null ? null : { id: ctrlId, fwd: (arrows.right ? 1 : 0) - (arrows.left ? 1 : 0), lat: (arrows.down ? 1 : 0) - (arrows.up ? 1 : 0) };
       } else { w.ctrl = null; ctrlId = null; focus = Math.min(100, focus + FOCUS_REGEN * rdt * (M.next || M.panel ? 2 : 1)); }
       if (M.panel || M.next || bookOpen || aiming) target = 0;
       else if (w.userDefending) target = focusing() ? (settings.think === 0 ? 0.08 : 0.22) : 1; // defence: you choose when to slow it

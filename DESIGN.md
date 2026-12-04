@@ -101,9 +101,9 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 
 | Key | Movement | Effect |
 |---|---|---|
-| ↑ | Drives at the ball carrier on an interception line (he can't cross the offside line until the ball is out) | **Driving tackle**: in testing about half his tackles were dominant, but 30% were missed. If the ball is in the air, he **shoots up** on the receiver instead: bigger intercept zone and a chance of a man-and-ball hit |
-| ↓ | Backs off | **Safe tackle**: 17% missed, few dominant hits |
-| ← / → | Slides to his left / right (up / down the screen) | **The whole line shifts with him**, up to 7m |
+| → | Drives at the ball carrier on an interception line (he can't cross the offside line until the ball is out) | **Driving tackle**: in testing about half his tackles were dominant, but 30% were missed. If the ball is in the air, he **shoots up** on the receiver instead: bigger intercept zone and a chance of a man-and-ball hit |
+| ← | Backs off | **Safe tackle**: 17% missed, few dominant hits |
+| ↑ / ↓ | Slides up / down the screen | **The whole line shifts with him**, up to 7m |
 
 While focused, 1–4 fire the one-time calls. Strategy calls and tackle type can be changed any time.
 
