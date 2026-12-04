@@ -36,6 +36,8 @@ Faded buttons aren't available right now. Buttons stay live while your carrier r
 
 **Defence:** runs at full speed — hold **Space** to focus, then 1–4 for one-time calls (slow-mo that drains a refilling focus bar; one-time calls only work while focused) · Q/W/E passive/balanced/aggressive · A/S compete/fan · Z/X shift numbers · C/V 1 or 2 deep · 5–8 chop/smash/choke/jackal tackle · while holding Space: 1 shoot up · 2 counter-ruck · 3 charge down · 4 call mark. Hover a button to preview the pass or kick on the pitch.
 
+**Goal kicking:** after a try, slide along the conversion line (mouse / ↑↓ / wheel), click or Space to start the run-up, click or Space again as the marker crosses the gold zone. Penalty goals work the same way.
+
 ## What's in this build
 
 - 30-player live simulation. The defence is a connected wall: guards at the ruck, matched numbers each side, fold round the back, two deep, drift or rush line speed. Only the nearest defenders tackle. See [DESIGN.md](DESIGN.md) for the research behind it.

@@ -39,7 +39,7 @@
 
   // Called every frame with game-time dt (already slowed by the UI).
   function update(m, dt) {
-    if (m.over || m.panel || m.next) return;
+    if (m.over || m.panel || m.next || m.kicking) return;
     const w = m.w;
     w.allowSwap = m.live;
     const wasDef = w.userDefending, swaps = w.swaps || 0;
@@ -87,12 +87,8 @@
         const pts = s.type === 'pentry' ? 7 : 5;
         m.score.us += pts; m.stats.tries++;
         say(m, (s.type === 'pentry' ? 'PENALTY TRY' : 'TRY') + '!  +' + pts, 'score');
-        if (s.type === 'try') {
-          const cp = Sim.convProb(s.y);
-          if (r() < cp) { m.score.us += 2; m.stats.conversions++; say(m, 'Conversion is good (' + pct(cp) + ').  +2', 'score'); }
-          else say(m, 'Conversion misses (' + pct(cp) + ').', 'neutral');
-        }
-        m.clock += 60;
+        m.clock += 40;
+        if (s.type === 'try') return startKick(m, 'conv', clamp(s.y, 1, 69), 5);
         return dead(m, () => { say(m, m.teams.them + ' kick off to you.', 'neutral'); kickoffReceive(m); });
       }
       case 'dropgoal':
@@ -442,10 +438,8 @@
     }
     if (P.type === 'penalty') {
       if (id === 'goal') {
-        m.clock += 60;
-        if (r() < c.gp) { m.score.us += 3; m.stats.penGoals++; say(m, 'Penalty goal is GOOD (' + pct(c.gp) + ').  +3', 'score'); return dead(m, () => { say(m, m.teams.them + ' kick off to you.', 'neutral'); kickoffReceive(m); }); }
-        say(m, 'Penalty goal MISSES (' + pct(c.gp) + ').', 'bad');
-        return dead(m, () => { say(m, '22 drop-out — they kick it to you.', 'neutral'); ATK(m).setupCatch(w, 55 + r() * 12, 10 + r() * 50, 15); });
+        m.clock += 30;
+        return startKick(m, 'pen', c.y, 100 - c.x);
       }
       if (id === 'corner') {
         m.clock += 40;
@@ -497,6 +491,62 @@
     }
   }
 
+  // ---------- goal kicking (conversions & penalty goals) ----------
+  // Law 8: conversion on a line through where the try was scored, parallel to touch, any distance back;
+  // penalty kick at goal from the mark or behind it on a line through the mark. 60 seconds for both.
+  function startKick(m, type, y, minBack) {
+    const back = Sim.bestBack(y, minBack);
+    m.kicking = { type, y, minBack, back, phase: 'aim', clock: 60, result: null };
+    Sim.setupGoalKick(m.w, 100 - back, y, type);
+    say(m, type === 'conv' ? 'Conversion: pick your spot on the line, then strike it.' : 'Kick at goal: pick your spot, then strike it.', 'neutral');
+  }
+  function kickProb(m) { const K = m.kicking; return K ? Sim.goalProbSpot(100 - K.back, K.y) : 0; }
+  function setKickBack(m, back) {
+    const K = m.kicking; if (!K || K.phase !== 'aim') return;
+    K.back = clamp(back, K.minBack, 50);
+    Sim.moveGoalKick(m.w, 100 - K.back, K.y);
+  }
+  // dev: 0 = perfect strike, 1 = shanked
+  function strike(m, dev) {
+    const K = m.kicking, r = m.r; if (!K || K.phase !== 'meter') return;
+    const base = kickProb(m);
+    const p = clamp(base * (1.15 - 0.9 * dev), 0.01, 0.98);
+    const D = Math.hypot(K.back, K.y - 35);
+    // short conversions can be charged down once the kicker starts his run-up (Law 8.15)
+    const charged = K.type === 'conv' && r() < clamp(0.12 - (K.back - 5) * 0.012, 0, 0.12);
+    const made = !charged && r() < p;
+    const short = !made && !charged && D > 40 && r() < 0.45;
+    const side = r() < 0.5 ? -1 : 1;
+    K.result = { made, charged, short, side, p, dev };
+    K.phase = 'flight';
+    m.stats.decisions++;
+    const pts = K.type === 'conv' ? 2 : 3;
+    if (made) {
+      m.score.us += pts;
+      if (K.type === 'conv') m.stats.conversions++; else m.stats.penGoals++;
+      say(m, (K.type === 'conv' ? 'Conversion' : 'Penalty goal') + ' is GOOD (' + pct(p) + ').  +' + pts, 'score');
+    } else say(m, charged ? 'CHARGED DOWN! They got to it off the line.' : (K.type === 'conv' ? 'Conversion' : 'Penalty') + (short ? ' drops short' : side < 0 ? ' goes wide left' : ' goes wide right') + ' (' + pct(p) + ').', 'bad');
+  }
+  function kickTimeout(m) {
+    const K = m.kicking; if (!K || (K.phase !== 'aim' && K.phase !== 'meter')) return;
+    K.result = { made: false, timeout: true }; K.phase = 'flight';
+    say(m, '60-second shot clock! Kick disallowed' + (K.type === 'pen' ? ' — scrum to them.' : '.'), 'bad');
+  }
+  function finishKick(m) {
+    const K = m.kicking; if (!K) return;
+    m.kicking = null;
+    const r = m.r, w = m.w;
+    if (K.type === 'conv' || K.result.made) return dead(m, () => { say(m, m.teams.them + ' kick off to you.', 'neutral'); kickoffReceive(m); });
+    if (K.result.timeout) {
+      if (!m.live) return simOpp(m, 100 - K.back, {});
+      return dead(m, () => defScrumPanel(m, K.back, K.y));
+    }
+    if (r() < 0.6) return dead(m, () => { say(m, '22 drop-out — they kick it to you.', 'neutral'); ATK(m).setupCatch(w, 55 + r() * 12, 10 + r() * 50, 15); });
+    say(m, 'It drops in-field — they gather and clear.', 'neutral');
+    if (!m.live) return simOpp(m, 96, {});
+    return dead(m, () => DEF(m).setupCatch(w, 6, K.y, 14));
+  }
+
   // The world's own decision (open-play buttons).
   function act(m, id, aim) {
     const ok = Sim.act(m.w, id, aim);
@@ -512,5 +562,5 @@
     return true;
   }
 
-  return { create, update, advance, choosePanel, act, callMark, HALF, LENGTHS };
+  return { create, update, advance, choosePanel, act, callMark, kickProb, setKickBack, strike, kickTimeout, finishKick, HALF, LENGTHS };
 });

@@ -41,17 +41,23 @@
   const sgn = (v) => (v < 0 ? -1 : 1);
   const sig = (z) => 1 / (1 + Math.exp(-z));
 
-  function goalProb(x, y, drop) {
-    const dx = 100 - x, dy = Math.abs(y - 35);
-    const D = hyp(dx, dy);
-    const ang = (dy / 35) * clamp(1 - dx / 45, 0, 1);
-    return clamp(sig(4.0 - 0.085 * D - 2.2 * ang - (drop ? 1.1 : 0)), 0.02, 0.97);
+  // Goal kicking: what matters is the ANGLE the posts make from the kick spot (5.6m apart),
+  // plus distance. Near the touchline the posts look narrow, so stepping back helps — up to a point.
+  function kickLogit(x, y) {
+    const back = Math.max(0.5, 100 - x);
+    const theta = Math.abs(Math.atan2(37.8 - y, back) - Math.atan2(32.2 - y, back)) * 180 / Math.PI;
+    const D = hyp(back, y - 35);
+    return -1.3 + 0.42 * theta - 0.03 * D;
   }
-  function convProb(y) {
-    const dy = Math.abs(y - 35);
-    const back = clamp(10 + dy * 0.5, 10, 30);
-    return goalProb(100 - back, y, false);
+  function goalProbSpot(x, y) { return clamp(sig(kickLogit(x, y)), 0.02, 0.97); }
+  function goalProb(x, y, drop) { return clamp(sig(kickLogit(x, y) - (drop ? 1.1 : 0)), 0.02, 0.97); }
+  // Best distance back along the line through y (conversion: from the try line; penalty: from the mark)
+  function bestBack(y, minBack) {
+    let best = minBack, bp = -1;
+    for (let b = minBack; b <= 50; b += 0.5) { const p = goalProbSpot(100 - b, y); if (p > bp) { bp = p; best = b; } }
+    return best;
   }
+  function convProb(y) { return goalProbSpot(100 - bestBack(y, 5), y); }
 
   const DEF_SYSTEMS = {
     drift: { name: 'DRIFT', lineSpeed: 3.0, driftK: 0.55, inside: 0.9, edgeRush: 0 },
@@ -1600,7 +1606,27 @@
     } };
   }
 
+  // Conversion / penalty kick at goal: kicker on the tee, defenders where the law puts them.
+  function setupGoalKick(w, x, y, type) {
+    resetPlayers(w);
+    const r = w.rng;
+    const k = byNum(w.A, 10);
+    place(k, x - 1, y);
+    w.A.forEach((p) => { if (p !== k) place(p, x - 6 - r() * 12, clamp(y + (r() - 0.5) * 40, 2, 68)); });
+    if (type === 'conv') w.D.forEach((p, i) => place(p, 100.6 + (i % 3) * 0.8, clamp(22 + i * 1.9, 2, 68))); // behind their try line
+    else w.D.forEach((p, i) => place(p, Math.min(108, x + 11 + (i % 4) * 3), clamp(10 + i * 3.6, 2, 68)));
+    w.ball.state = 'tee'; w.ball.holder = -1; w.ball.x = x; w.ball.y = y; w.ball.h = 0;
+    w.mode = 'idle'; w.userDefending = false;
+    w.kickerId = k.id;
+  }
+  function moveGoalKick(w, x, y) {
+    const k = w.players[w.kickerId];
+    if (k) place(k, x - 1, y);
+    w.ball.x = x; w.ball.y = y;
+  }
+
   return {
+    goalProbSpot, bestBack, setupGoalKick, moveGoalKick,
     createWorld, step, options, act, aimSpot, kickRange, defOptions, applyPlay, setRuns, previewPlay, defCall,
     setupRuck, setupCatch, setupTap, setupLineout, lineoutThrow, setupScrum, scrumBall,
     goalProb, convProb, makeRng, holder, DEF_SYSTEMS,

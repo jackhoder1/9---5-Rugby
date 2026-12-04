@@ -331,6 +331,7 @@
   cv.addEventListener('pointermove', (ev) => { if (aiming) aimPt = toWorld(ev); });
   cv.addEventListener('contextmenu', (ev) => { if (aiming) { ev.preventDefault(); aiming = false; } });
   cv.addEventListener('pointerdown', (ev) => {
+    if (M && M.kicking) { kickPointer(ev); kickPress(); return; }
     if (aiming) {
       if (ev.button === 2) { aiming = false; return; }
       const o = M && M.w && Sim.options(M.w).kick;
@@ -364,6 +365,13 @@
     if (k === 'p') return togglePause();
     if (k === 'escape') { if (aiming) aiming = false; else if (bookOpen) closeBook(); else togglePause(); return; }
     if (aiming && k === 'enter') return fireKick(aimPt);
+    if (M.kicking) {
+      e.preventDefault();
+      if (k === ' ' || k === 'enter') { if (!e.repeat) kickPress(); }
+      else if (k === 'arrowup' || k === 'w') Match.setKickBack(M, M.kicking.back + 1);
+      else if (k === 'arrowdown' || k === 's') Match.setKickBack(M, M.kicking.back - 1);
+      return;
+    }
     if (M.panel && /^[1-6]$/.test(k)) return choosePanel(+k - 1);
     if (bookOpen && /^[1-9]$/.test(k)) { bookSel = +k - 1; renderBook(); return; }
     if (bookOpen && k === 'enter') return runSelected();
@@ -383,6 +391,82 @@
   fb.addEventListener('pointerdown', (e) => { e.preventDefault(); focusHeld = true; fb.setPointerCapture(e.pointerId); });
   fb.addEventListener('pointerup', () => { focusHeld = false; });
   fb.addEventListener('pointercancel', () => { focusHeld = false; });
+
+  // ---------- goal kicking ----------
+  let kickT0 = 0, flightT0 = 0, meterPos = 0, flightTarget = null;
+  function kickSpeed(K) { return 2.4 + Math.hypot(K.back, K.y - 35) / 18; } // longer kicks: faster meter
+  function kickPress() {
+    const K = M && M.kicking; if (!K) return;
+    if (K.phase === 'aim') { K.phase = 'meter'; kickT0 = performance.now(); beep(500, 0.05); return; }
+    if (K.phase === 'meter') { Match.strike(M, Math.abs(meterPos)); beep(220, 0.08, 'triangle', 0.08); }
+  }
+  function updateKick(now, rdt) {
+    const K = M.kicking, card = $('kickCard');
+    if (!K) { card.classList.add('hidden'); return; }
+    card.classList.remove('hidden');
+    card.classList.toggle('aim', K.phase === 'aim');
+    // keep the card off the kicking line: tries near the bottom touchline put it at the top
+    card.style.top = K.y > 42 ? '44px' : ''; card.style.bottom = K.y > 42 ? 'auto' : '';
+    const p = Match.kickProb(M);
+    $('kTitle').textContent = (K.type === 'conv' ? 'CONVERSION' : 'PENALTY KICK AT GOAL') + ' — ' + (K.phase === 'aim' ? 'PICK YOUR SPOT' : K.phase === 'meter' ? 'STRIKE IT' : '');
+    $('kPct').textContent = Math.round(p * 100) + '%';
+    $('kDist').textContent = Math.round(Math.hypot(K.back, K.y - 35)) + 'M';
+    $('kClock').textContent = Math.max(0, Math.ceil(K.clock)) + 's';
+    $('kHint').textContent = K.phase === 'aim'
+      ? (K.type === 'conv' ? 'Slide along the line through where you scored' : 'Slide back from the mark') + ' — mouse or ↑/↓. Click or SPACE to start the run-up.'
+      : K.phase === 'meter' ? 'Click or SPACE as the marker crosses the gold zone.' : '';
+    if (K.phase === 'aim' || K.phase === 'meter') {
+      K.clock -= rdt * 2; // 60 game seconds over ~30 real seconds
+      if (K.clock <= 0) { Match.kickTimeout(M); flightT0 = 0; return; }
+    }
+    if (K.phase === 'meter') {
+      meterPos = Math.sin(((now - kickT0) / 1000) * kickSpeed(K));
+      $('kMark').style.left = (50 + meterPos * 48) + '%';
+    }
+    if (K.phase === 'flight') {
+      const R = K.result, b = M.w.ball;
+      if (!flightT0) {
+        flightT0 = now;
+        const sx = 100 - K.back;
+        flightTarget = R.timeout ? null : R.charged ? { x: sx + 3, y: K.y, h: 0.5 }
+          : R.made ? { x: 103, y: 35 + (Math.random() - 0.5) * 3.5, h: 6 }
+          : R.short ? { x: 99, y: 35 + R.side * 1.5, h: 1.5 }
+          : { x: 103, y: 35 + R.side * (3.6 + Math.random() * 3), h: 6 };
+        b.fx = sx; b.fy = K.y;
+      }
+      const u = clamp((now - flightT0) / 1300);
+      if (flightTarget) {
+        b.state = 'tee';
+        b.x = lerp(b.fx, flightTarget.x, u); b.y = lerp(b.fy, flightTarget.y, u);
+        b.h = Math.sin(Math.PI * Math.min(1, u * 0.9 + 0.1)) * (6 + K.back * 0.25) * (u < 1 ? 1 : 0) + (u >= 1 ? flightTarget.h * 0 : 0);
+      }
+      if (u >= 1 && !K.flashed) { K.flashed = true; flash(R.made ? 'GOAL!' : R.charged ? 'CHARGED DOWN' : R.timeout ? 'SHOT CLOCK' : R.short ? 'SHORT' : 'WIDE', R.made ? '' : 'bad'); }
+      if (now - flightT0 > 2300) { flightT0 = 0; Match.finishKick(M); scale = 1; }
+    }
+  }
+  function drawKick(w) {
+    const K = M.kicking; if (!K) return;
+    // the kicking line (Law 8: through where the try was scored, parallel to touch)
+    const [x0, y0] = S(100, K.y), [x1] = S(100 - 50, K.y);
+    dashed(x0, y0, x1, y0, 'rgba(255,255,255,0.55)', 2, [8, 6]);
+    for (let b = 5; b <= 50; b += 5) { const [tx, ty] = S(100 - b, K.y); g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(tx - 1, ty - 5, 2, 10); }
+    const sx = 100 - K.back;
+    if (K.phase === 'aim' || K.phase === 'meter') {
+      // sight lines to each post show the angle you are kicking through
+      const [kx, ky] = S(sx, K.y), [pa, pay] = S(100, 32.2), [, pby] = S(100, 37.8);
+      g.fillStyle = 'rgba(255,210,63,0.18)'; g.beginPath(); g.moveTo(kx, ky); g.lineTo(pa, pay); g.lineTo(pa, pby); g.closePath(); g.fill();
+      g.strokeStyle = COL.gold; g.lineWidth = 3; g.beginPath(); g.arc(kx, ky, 12, 0, Math.PI * 2); g.stroke();
+      g.font = '14px "Press Start 2P", monospace'; g.fillStyle = COL.gold;
+      g.fillText(Math.round(Match.kickProb(M) * 100) + '%', kx - 20, ky - 22);
+    }
+  }
+  function kickPointer(ev) {
+    const K = M && M.kicking; if (!K || K.phase !== 'aim') return;
+    const p = toWorld(ev);
+    Match.setKickBack(M, Math.round((100 - p.x) * 2) / 2);
+  }
+  cv.addEventListener('pointermove', kickPointer);
+  cv.addEventListener('wheel', (ev) => { const K = M && M.kicking; if (K && K.phase === 'aim') { ev.preventDefault(); Match.setKickBack(M, K.back + (ev.deltaY > 0 ? 1 : -1)); } }, { passive: false });
 
   // ---------- fit the pitch to the window (no scrolling, whatever the browser) ----------
   let lastFit = '';
@@ -412,6 +496,7 @@
     if (!M || !$('match').classList.contains('active')) return;
     fitCanvas();
     pumpEvents(now);
+    if (!paused) updateKick(now, rdt);
     if (!paused) {
       const w = M.w;
       let target = 1;
@@ -455,7 +540,8 @@
     cam.z = lerp(cam.z, zTarget, 0.08);
     const ppm = PPM * cam.z;
     const halfW = VW / 2 / ppm, halfH = VH / 2 / ppm;
-    const fx = (w.userDefending ? 100 - w.ball.x - 6 : w.ball.x + 6), fy = w.ball.y;
+    let fx = (w.userDefending ? 100 - w.ball.x - 6 : w.ball.x + 6), fy = w.ball.y;
+    if (M.kicking) { fx = 100 - M.kicking.back / 2 + 4; fy = 35; }
     cam.x = lerp(cam.x, clamp(fx, -12 + halfW, 112 - halfW), 0.06);
     cam.y = lerp(cam.y, halfH * 2 >= 74 ? 35 : clamp(fy, -2 + halfH, 72 - halfH), 0.06);
     g.fillStyle = '#1d4f26'; g.fillRect(0, 0, VW, VH);
@@ -466,6 +552,7 @@
     drawBall(w, ppm);
     drawPreview(w);
     drawAim(w);
+    drawKick(w);
     if (slow > 0.02) {
       g.fillStyle = 'rgba(0,0,0,' + (0.1 * slow).toFixed(3) + ')';
       for (let yy = 0; yy < VH; yy += 4) g.fillRect(0, yy, VW, 1);

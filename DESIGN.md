@@ -146,6 +146,19 @@ When they have the ball, the bar switches to defensive calls. Their attack is ru
 
 ---
 
+## 2b. Goal kicking (conversions & penalty goals)
+
+- **Where (Law 8):** a conversion is taken from anywhere on a line through the spot where the try was grounded, parallel to the touchline. A penalty kick at goal is taken from the mark or anywhere behind it on a line through the mark.
+- **Shot clock:** 60 seconds for both (conversion: from the try being awarded; penalty: from indicating a kick at goal). Run out = kick disallowed (penalty: scrum to them).
+- **Charge:** conversion defenders stand behind their try line and may charge once the kicker starts his run-up. A short conversion (5m back) is charged down 12% of the time, and the risk drops to 0 by 15m back.
+- **Success model:** depends on the **angle the posts make from the spot** (5.6m apart) and the distance: `logit = −1.3 + 0.42·angle° − 0.03·distance`.
+  - Under the posts: 97%.
+  - 15m line: 42% right on the try line, 78% at the best spot (18m back).
+  - 5m from touch: 19% on the line, 44% at best (24m back).
+  - Penalties in front: 97% from 22m, 70% from 40m, 47% from 50m.
+- **Strike meter:** a marker sweeps across a gold sweet spot (faster for longer kicks). Your chance is multiplied by 1.15 for a perfect strike, down to 0.25 at the edge of the meter.
+- Opposition conversions use the same model from their best spot.
+
 ## 3. The laws the game uses
 
 | Law | In the game |

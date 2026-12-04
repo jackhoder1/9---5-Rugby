@@ -185,3 +185,11 @@ button { font-family: var(--font); cursor: pointer; }
 #dbar.focusing #focusFill { background: var(--gold); }
 #dbar:not(.focusing) .onetime button { opacity: 0.35; }
 @media (max-height: 560px) { #focusBox { min-height: 26px; padding: 2px 6px; gap: 3px; } #focusBox .fl { font-size: 6px; } }
+
+/* goal kicking card */
+#kickCard { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(520px, calc(100% - 24px)); background: rgba(10, 20, 14, 0.94); border: 3px solid var(--gold); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; line-height: 1.5; }
+#kickCard .cardChips b { color: var(--gold); }
+#kMeter { position: relative; height: 22px; background: #000; border: 2px solid var(--line); }
+#kZone { position: absolute; left: 42%; width: 16%; top: 0; bottom: 0; background: rgba(255, 210, 63, 0.35); border-left: 2px solid var(--gold); border-right: 2px solid var(--gold); }
+#kMark { position: absolute; top: -4px; bottom: -4px; width: 6px; margin-left: -3px; background: #fff; box-shadow: 0 0 8px #fff; left: 50%; }
+#kickCard.aim #kMark { display: none; }

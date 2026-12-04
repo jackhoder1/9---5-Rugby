@@ -74,6 +74,7 @@ for (const [name, bot] of Object.entries(bots)) {
       while (!m.over && steps++ < 400000) {
         m.events.length = 0;
         if (m.next) { Match.advance(m); continue; }
+        if (m.kicking) { m.kicking.phase = 'meter'; Match.strike(m, r() * 0.6); Match.finishKick(m); continue; }
         if (m.panel) { Match.choosePanel(m, panelPick(m, r, name)); sinceDecision = 0; continue; }
         if (m.w.pending && !m.w.userDefending) {
           const c = bot(m, r);
