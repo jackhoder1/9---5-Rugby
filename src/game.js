@@ -330,6 +330,7 @@
     if (Match.act(M, 'kick', pt)) { beep(660, 0.05); logE('you', { a: 'kick', aim: pt && { x: Math.round(pt.x), y: Math.round(pt.y) } }, true); }
     aimPt = null;
   }
+  document.querySelectorAll('#match button').forEach((b) => b.addEventListener('mousedown', (e) => e.preventDefault())); // no focus = Space can't re-press them
   document.querySelectorAll('#bar button, #dbar button').forEach((b) => {
     b.addEventListener('click', () => press(b.dataset.id));
     b.addEventListener('mouseenter', () => (hoverId = b.dataset.id));
@@ -468,6 +469,8 @@
   window.addEventListener('keydown', (e) => {
     if (!M || !$('match').classList.contains('active')) return;
     const k = e.key.toLowerCase();
+    // a clicked button keeps focus, and Space/Enter would 'press' it again (with a beep): never let that happen
+    if ((k === ' ' || k === 'enter') && document.activeElement && document.activeElement.tagName === 'BUTTON') { document.activeElement.blur(); e.preventDefault(); }
     if (k === 'p') return togglePause();
     if (k === 'n') return cycleForm(e.shiftKey ? -1 : 1); // formation (attack shape / defensive system)
     if (k === 'l' && e.shiftKey) return saveLog(); // Shift+L: save the match log so far
@@ -497,6 +500,7 @@
   });
 
   window.addEventListener('keyup', (e) => {
+    if (e.key === ' ' && $('match').classList.contains('active')) e.preventDefault();
     if (e.key === ' ') { focusHeld = false; spaceDown = false; ffHeld = false; }
     const ak = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
     if (ak) arrows[ak] = false;
@@ -688,7 +692,7 @@
       if (M.over && !evQueue.length && !M.events.length) return fullTime();
       // a new decision: chime once
       const pk = w.dpending ? w.dpending.kind + w.dpending.t.toFixed(2) : w.pending && !w.userDefending ? w.pending.kind + w.pending.t.toFixed(2) : '';
-      if (pk && pk !== lastPendingKey) beep(990, 0.04, 'triangle', 0.03);
+      if (pk && pk !== lastPendingKey && !ffHeld) beep(990, 0.04, 'triangle', 0.03); // quiet while you fast-forward
       lastPendingKey = pk;
     }
     renderPanel();
