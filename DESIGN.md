@@ -1,163 +1,158 @@
 # 9-5 Rugby — Design Notes
 
-A Retro Bowl–style rugby union strategy game. No twitch controls: play runs at full
-pace, freezes into slow-mo at every breakdown or set piece, you make the call, and it
-plays out. The game is about **strategy, timing and knowing the laws**.
+A Retro Bowl–style rugby union strategy game that plays more like chess than an
+arcade game. Play runs live on a full pitch with 30 players. Whenever the ball reaches
+one of your players, the game **slows to a crawl** (or freezes, in Chess mode) and you
+make the call from a **fixed bar of buttons**.
 
-- **The 9 calls the breakdown.** Every ruck gives 2–5 options.
+- **The 9 calls the breakdown.** At every ruck the 9 is at the base with the ball.
 - **The 5 calls the lineout.** When the ball goes into touch, your lock calls the throw.
 - **The captain calls the penalty.** Goal, corner, tap, or scrum.
 
-This build is **offense only**. The opposition's possessions are simulated in one line
-("RIVALS kick long. You field it at the 31."). Defence controls come next.
+This build is **offense only**. You control the attack. The defence is a full AI
+side, and the opposition's own possessions are simulated in one line of text.
 
 ---
 
-## 1. The laws the game uses
+## 1. How it plays (v2)
 
-All law numbers are World Rugby *Laws of the Game*.
-
-| Law | What it says | In the game |
+| | v1 (first draft) | v2 (now) |
 |---|---|---|
-| 15.17 "Use it" | Once the ball is won and available at a ruck, the ref calls "use it" and it must be played within **5 seconds**. Sanction: scrum. | Breakdown decision window is 5s. Time out = **scrum to them**. |
-| 15.11 / 15.16 ruck offences | Hands in the ruck, not releasing, not rolling away = penalty. | A jackal penalty against you gets more likely each second you sit on a **poor ruck**. Quick play draws defensive offences (offside, hands in) = penalties for you. |
-| 18.12 lineout shot clock | Lineout must form within 30s. Sanction: free kick. | Lineout/scrum window (compressed). Time out = **free kick to them**. |
-| 18.3–18.5 quick throw | A quick throw is allowed only before the lineout forms. | The Quick Throw option **disappears after 2s**. |
-| 18.8 kicks to touch | Inside your own 22 you can kick directly into touch and keep the ground gained. Outside it, a kick on the full goes back to where it was kicked. | "Clear to Touch" only appears inside your 22. |
-| 50:22 | Kick from your own half that bounces into touch inside their 22 → **your** lineout. | "Kick for 50:22" succeeds far more often when their backfield is empty. |
-| 18.8c penalty to touch | Penalty kicked into touch → the kicking team throws in. | "Kick to the Corner" gives you the lineout. |
-| 20.3 | A team awarded a penalty may choose a scrum. | "Take the Scrum" option. |
-| 20.5 | A penalty must be taken without delay. Sanction: scrum. | Penalty window 10s; time out = scrum to them. |
-| 20.12–20.14 | Defenders must retreat 10m. If you tap quickly, they can't be penalised for not being back, but they're out of the game until they retreat. | "Quick Tap" within ~2.5s hits a retreating defence; later it hits a set line. Read chip shows "THEIR D RETREAT x/10M". |
-| Free kicks | No shot at goal. The 2024 change also removed the scrum option from free kicks. | Free kick = tap or kick only. |
-| 17 Mark | Clean catch from an opposition kick inside your own 22 → free kick. | "Call a Mark" on kick returns in your 22. |
-| Maul "use it" (2024) | A maul that stops once must be used. | Maul drives, stops once, then becomes a breakdown. |
-| 8 Scoring | Try 5, conversion 2, penalty goal 3, drop goal 3, penalty try 7. | Same. |
-| Restarts | After a score, the team that conceded kicks off. | You score → they kick off to you. They score → you choose a short or long kick-off. |
-| Goal-line drop-out | Ball held up in-goal, or kicked dead in-goal by attackers → defending team drops out from its goal line. | Held up / grubber dead → drop-out → your kick return near their 35. |
+| Flow | Cut to a freeze-frame at each breakdown | Continuous play. Time eases into slow-mo at every decision and back out once you choose |
+| Buttons | 2–5 different options each time | **Fixed bar.** Same buttons in the same place every time, faded when unavailable |
+| Outcomes | Dice rolls on a stat model | **Positional.** Real players, real gaps, real tackles. What you see is what happens |
+| Timing | A 5-second timer decided a lot | Mostly chess. In "Chess" mode the game freezes. Timing matters only through how quick the ruck ball is |
+| Set plays | — | **S** at the base: run a playbook move, or drag players to draw your own runs |
 
-## 2. The core timing model
+### The fixed button bar
 
-The headline idea: **while you think, both teams reorganise.**
+| Button | Keys | Available when |
+|---|---|---|
+| Pass Left — Pop / Wide | Q / A | A team-mate is level or behind on that side. Pop = nearest man (≤9m). Wide = the man in the most space (7–26m) |
+| Run | W / Space | You have the ball. The carrier picks the biggest gap in front of him |
+| Pass Right — Pop / Wide | E / D | As above |
+| Pick & Go — Left / Right | Z / X | At a ruck only. A forward picks and goes round the guard |
+| Kick Pass — Left / Right | C / V | A back has the ball and a winger is 13m+ wide on that side |
+| Grubber | G | A back with 6m+ to the line |
+| Box Kick | B | The 9 at the base of a ruck or set piece |
+| 50-22 | F | Ball in your own half |
+| Drop Goal (shows %) | R | A back in range (≥15%) |
+| Kick to Touch / Kick Dead | T | In your own 22 (direct to touch keeps the ground), or when the clock is red to end the half |
+| Mark | M | Clean catch from their kick inside your 22 |
+| Set Play | S | At the base of a ruck, scrum or lineout |
 
-```
-your shape    a(t) = a0 + (1 - a0) * min(1, t / 2.2s)
-their defence d(t) = d0 + (1 - d0) * min(1, t / 3.2s)
-```
+Hovering a button draws its preview on the pitch: who the pass goes to, or where the kick lands.
 
-- `a0` and `d0` come from what just happened. A line break leaves the defence at
-  `d0 ≈ 0.1` (scrambling) and your support scattered (`a0 ≈ 0.25`). A wide shift
-  leaves your forwards stranded (`a0 ≈ 0.2`). A pick-and-go keeps your pods close (`a0 ≈ 0.65`).
-- The defence resets in about 3 seconds. Analysts treat **under 3 seconds as "quick
-  ball"**, and more than half of elite rucks are recycled that fast.
-- Every option has a **structure need**. Its effectiveness is:
-  `edge = 0.9·(1 − d) − 1.2·need·(1 − a)`.
-  - Pick & go: need 0.1. Fast is almost always good.
-  - Pod off 9: need 0.35.
-  - Pod off 10: need 0.55.
-  - Shift wide: need 0.8. Fast **and** scattered = knock-ons, intercepts and an isolated carrier.
+Left means the attacker's left. You attack left-to-right on screen, so left is **up** and right is **down**.
 
-So the skill is reading which clock matters more right now:
+### Decision points
 
-| Situation | Best timing |
+The game slows when:
+
+1. **The ball is available at a ruck** and your 9 (or an acting half-back) is at the base.
+2. **A player catches a pass** (except passes inside a called play).
+3. **A line break** is on and a cover defender is closing in.
+4. **You regather** a kick or loose ball, or field a kick-off or kick return.
+
+While you think, the world keeps creeping at about 4% speed in Slow-mo crawl mode, or stops completely in Chess mode. A tackler 5m away needs about 15 real seconds to arrive in crawl mode, so there is a little pressure but not a reflex test.
+
+### Set plays (S)
+
+- **Playbook**: Crash Ball 12, 10 Loop, Switch 13, Miss 12, Out the Back, Blindside Wrap. Selecting one previews the runner lines (blue) and the pass chain (gold). Run it and the passes happen automatically; the last receiver gets your next decision.
+- **Draw it up**: drag any blue player to draw his run. The runs start the moment the ball leaves the base, and then you choose the pass or kick yourself. **Save to playbook** stores the drawn play in your browser, relative to the ruck and the open side, so it works anywhere on the pitch.
+
+---
+
+## 2. Defence research → the defensive AI
+
+### What real defences do
+
+- **Defend space, not men.** Defenders stack tight near the ball and spread wider further from it. Planet Rugby: "the threat is not the man but the ball."
+- **Ruck roles.** Rugby Coach Weekly: the *guard* (1) sits beside the ruck and stops pick-and-go; the *bodyguard* (2) covers the 9 sniping or a short pass; the third man connects to the rest of the line. With ruck ball of about 3 seconds or more, a defence can set three either side. Quicker ball means it can't fully set.
+- **Fold or hold.** When the ball leaves, the guard on the side the ball didn't go to either **folds** round the back of the ruck towards the ball (most common) or holds.
+- **Backfield.** Modern teams usually keep **two deep** (often the 10 and the full-back). Wingers drop back when the attack is in an obvious kicking position.
+- **Drift.** Defenders slide outward on the inside shoulder of their man and use the touchline as an extra defender. Tackles are side-on. It gives up width rather than depth. **Beaten by** an inside pass or a switch that catches a defender sliding, or by getting the ball wide with time on it.
+- **Rush / blitz.** The line shoots up together on a trigger (the pass leaving the 9's hands) and puts the receiver under pressure before he can act. **Beaten by** chips and grubbers into the space behind, a wide pass that gets outside the rush, or one defender being out of sync.
+- **Tackling.** Across levels, about 7 in 10 tackles succeed; the elite are higher. Only around 10% of made tackles are dominant.
+- **Offside at the ruck (Law 15).** Players on the wrong side must retreat before they can rejoin. Quick ball catches them out.
+
+### How the AI does it
+
+| Behaviour | Implementation (`src/sim.js`) |
 |---|---|
-| Defence scrambling, your pods close | **Go now**, tight or blindside |
-| Defence scrambling, your backs scattered | Go tight now, or give it ~1s then shift |
-| Defence already set, you're scattered | Waiting costs nothing. Let your shape form |
-| Poor ruck (jackal on the ball) | **Go now.** Each second adds roughly 6% jackal-penalty risk |
-| Clock near 5s | Anything beats a scrum to them |
+| **A wall, not a swarm** | Each defender has a slot in the line. Only the nearest one or two, plus anyone square in the carrier's channel, go for the tackle. Everyone else holds his spacing. |
+| Ruck roles | Closest slots either side of the ruck are the **guards** (1.5m out). Spacing then widens with distance (power curve, max ~11m gaps). The last defender sits ~5m in from touch. |
+| Number matching | Attackers each side of the ruck are counted, and defenders are split in the same proportion (min 2 on a blind side wider than 7m). |
+| Fold | A defender who has to cross the ruck runs **behind** it (offside line +3m) before going across. Never through it. |
+| Backfield | 2 deep in your half (full-back + blind wing), 1 between the halfway and their 22, 0 on their goal line. |
+| Offside & retreat | Defenders on the wrong side of the offside line at a ruck are flagged (light red) and must retreat before they can tackle. If the ball is played while one is close by, the ref may play **advantage**, then come back for the penalty if you gain under 10m. |
+| Line speed | On "ball played" the line advances together. **Drift** 3.0 m/s, sliding 55% with the ball, sitting on the inside shoulder. **Rush** 5.6 m/s, edge defenders shoot 2.5m further up. Club sides drift more; Test sides rush more. |
+| Touchline | Slots never slide past 3m from touch. The touchline is the extra defender. |
+| Tacklers | Run an **interception course** (aim at where the carrier will be), not a chase. |
+| Beaten defenders | Turn and chase if close to the carrier. Otherwise they scramble back behind the ball in their lane. |
+| Tackle | Base success: Club 0.82, Provincial 0.86, Test 0.91. +0.08 with a second defender close, −0.25 chasing from behind, −0.05 for a fast carrier, −0.06 for a back against a forward, −0.3/m of reach beyond 1.1m. Dominant tackles (~5–10%) drive the carrier back and slow the ruck. |
+| Jackal | The nearest defender within 4m goes for the ball. If he's on it for 1.2s before your first support arrives, it's a turnover or holding-on penalty (Club 0.2, Test 0.31). **Support your carriers.** |
 
-## 3. Strategy → effect
+### What beats what
 
-| Option | What it does | Strong when | Weak when | Side effects |
-|---|---|---|---|---|
-| Pick & Go | Forward picks from the base | Within 5m of the line; defence scrambling | Forwards gassed | Narrows the D (+overlap wide), tires forwards |
-| Pod off 9 | 9 → 3-man forward pod | Pods set; gain-line ball | Pods not there | Narrows the D, tires forwards |
-| Pod off 10 | 10 tips on to forward runner | Shifting the point of attack | Scattered shape | Some narrowing |
-| Shift It Wide | Spin to the backs | **Narrow** D + scrambling + your shape set → overlaps | Rush defence (intercepts), scattered shape | Resets D width, forwards rest, next ruck often poor |
-| Attack Blindside | 9 + wing on the short side | D folded to the open side (2v1 or 2v0) | Blind side covered | Touch risk |
-| Box Kick | 9 kicks high to contest | Exiting your half; chasers organised | Poor ruck (charge-down risk) | Resets everything |
-| Clear to Touch | Kick out from your 22 | Under pressure in your 22 | — | Their lineout |
-| Kick for 50:22 | Bounce it out in their 22 | Empty backfield (wing in the line, fullback up) | 2 deep in the backfield | Fail = their ball deep |
-| Grubber | Kick through the line | Rush D / empty backfield, inside 28m | Deep cover | Dead in-goal = drop-out back to you |
-| Crossfield Kick | 10 to the far wing | Narrow D, rush D | 2 deep | Wingers own the air |
-| Drop Goal | 3 points | Quick clean ball, central, ≤40m | Set D (charge-down), poor ruck | |
+| Defence look | Try |
+|---|---|
+| Light-red (offside) defenders still retreating | Go now. Quick ball, pick & go, or pop off 9 |
+| Narrow defence after several tight carries | Wide pass / Miss 12 / kick pass |
+| Rush defence | Grubber, kick pass, Miss 12 (get outside the rush) |
+| Drift defence sliding early | Switch 13, 10 Loop, inside pops |
+| Blind side 2v1 after a fold | Blindside Wrap / pass to the blind side |
+| Empty backfield (wing up in the line) | 50-22 from your half, grubber near their line |
 
-**Fatigue:** each forward carry adds fatigue. Gassed forwards gain less, knock on more,
-and lose quick-ball speed. Wide play and kicks let them recover.
+---
 
-**Narrowness:** tight carries pull defenders in toward the ruck. The overlap shown in
-the read panel grows as they narrow. Shifting wide spreads them back out. This is
-the classic "earn the right to go wide" loop.
+## 3. The laws the game uses
 
-## 4. Set pieces
+| Law | In the game |
+|---|---|
+| 15.17 "Use it" — 5 seconds once the ball is available | "USE IT" countdown chip at the ruck (game time). Run out = scrum to them |
+| 15 Offside at the ruck | Offside line drawn red at the ruck; offside defenders must retreat |
+| Advantage | Ref plays on after defensive offside. Penalty if no real gain |
+| 18 Lineout, quick throw | 5 calls front/middle/back/maul. Quick throw only available before the lineout forms |
+| 18 Kicks to touch | Direct to touch only from your own 22 |
+| 50:22 | Kick from your own half that bounces out in their 22 → your throw |
+| 20 Penalty options | Goal (with %), corner (your throw), quick tap (they're still retreating 10m), scrum |
+| Free kicks | Tap or kick; no goal, no scrum (2024 change) |
+| 17 Mark | Clean catch from their kick in your 22 |
+| Maul "use it" | Maul that stops must be used → ruck |
+| 21 Goal-line drop-out | Held up / grounded by defence in-goal → drop-out to you |
+| 8 Scoring | Try 5, conversion 2, penalty goal 3, drop goal 3, penalty try 7 |
 
-**Lineout (the 5 calls it).** Front (95%), Middle (90%), Back (82%), plus Quick Throw
-(97%, expires) and Maul (inside 25m). If you throw to where their jumpers are stacked,
-the win rate drops 20%. The read chip shows where they are stacked; it is right about 75%
-of the time.
+---
 
-- Maul inside 5m: can drive over, or win a penalty / penalty try if they collapse it.
-- Back ball: a strike move against backs held 10m away. It has the best break chance of any first phase.
+## 4. Balance check
 
-**Scrum.** No. 8 pick-up (power, great near the line), 9-10 strike (backs 5m back),
-blindside wing move, or drive for a penalty (risky: you can be penalised too, depending on their pack).
+`node tools/sim.js 10` plays full Standard matches headless with simple bots (no human reading the game):
 
-## 5. Penalties
+| Bot | Score | Tries | Line breaks | Rucks | Avg ruck | Knock-ons |
+|---|---|---|---|---|---|---|
+| Random buttons | ~6 – 25 | 0.5 | 1 | 30 | 2.3s | 3.6 |
+| Simple "smart" | ~10 – 30 | 1.6 | 3 | 37 | 2.4s | 6.8 |
 
-Kick at goal shows the **success %**, based on distance and angle. Kick to the corner
-gains 18–36m and gives you the lineout. Tap & go is deadly if taken before they retreat
-and ordinary after. Taking a scrum gives your backs space.
+The bots can't read the wall, so these are a floor. A human picking gaps should do much better. Numbers to tune next: opposition scoring, jackal rate and pass-error rate.
 
-Analytics research on rugby penalties finds that **a lineout near the line is worth
-roughly 3 expected points**. So kicking to the corner beats a long or wide goal kick,
-and a goal is the better choice when it's close and central. The game's numbers follow
-that trade-off.
+## 5. Roadmap
 
-## 6. Opposition (simulated for now)
-
-When you lose the ball, the rivals' possession resolves in a line. Their chance to score
-rises steeply the closer to your line they get the ball (≈5% from deep, ≈45% from
-your 10m). Possessions that don't score usually end with them kicking to touch (your
-lineout), kicking long (your kick return) or you turning them over. That last one gives
-you a scrambled defence. Rivals' strength (Club / Provincial / Test) scales this.
-
-## 7. Clock
-
-Two 40-minute halves. Match length compresses time: Quick ×4, Standard ×2, Full ×1.
-When the clock goes red, play continues until the ball is dead, as in real rugby. If
-it's the first half or you're level or ahead, the 9 gets a **Kick It Dead** option.
-
-## 8. Balance check (`node tools/sim.js 2000`)
-
-Bots playing Standard length vs Provincial rivals:
-
-| Bot | Avg score | Win % |
-|---|---|---|
-| Random choices | 7.3 – 14.8 | 23% |
-| Always option 1, instant | 7.4 – 15.4 | 19% |
-| Never decides (always "use it" timeout) | 0 – 39.6 | 0% |
-| "Smart" (reads defence, timing, cues) | 15.4 – 10.6 | 63% |
-
-Reading the game is worth more than 2.5 tries a match over random play.
-
-## 9. Roadmap
-
-1. **Defence mode**: their breakdowns. Choose to compete (jackal), fan out, or rush,
-   with offside/penalty risk on timing.
-2. Squads and player ratings (a fast 13, a heavy pack, a goal-kicking 10).
-3. Season mode / Retro Bowl-style franchise (coaching credits, upgrades).
-4. Advantage played visibly (keep attacking with a free play).
-5. Cards (yellow/20-min red) from repeated infringements.
+1. **Defence mode.** Run the wall yourself: choose rush vs drift per phase, compete or fan at rucks, fold calls.
+2. Player ratings and squads (pace, handling, tackle, kicking).
+3. Offloads in the tackle, chip-and-chase, a switch-pass button.
+4. Season mode / Retro Bowl-style franchise.
+5. Portrait layout for phones (rotate the pitch).
 
 ## Sources
 
-- World Rugby Laws — [Law 15 Ruck](https://passport.world.rugby/laws-of-the-game/laws-by-number/15-ruck/), [Law 18 Touch & lineout](https://passport.world.rugby/laws-of-the-game/laws-by-number/18-touch-quick-throw-and-lineout/), [Law 20 Penalty & free-kick](https://passport.world.rugby/laws-of-the-game/laws-by-number/20-penalty-and-free-kick/), [Law 8 Scoring](https://passport.world.rugby/laws-of-the-game/laws-by-number/8-scoring/)
-- World Rugby — [Shape of the Game law changes (use it earlier, scrum-half protection)](https://www.world.rugby/media-zone/advisory/916218), [2024 law changes & trials](https://www.world.rugby/media-zone/advisory/927372)
+- World Rugby Laws — [Law 15 Ruck](https://passport.world.rugby/laws-of-the-game/laws-by-number/15-ruck/), [Law 18 Touch & lineout](https://passport.world.rugby/laws-of-the-game/laws-by-number/18-touch-quick-throw-and-lineout/), [Law 20 Penalty & free-kick](https://passport.world.rugby/laws-of-the-game/laws-by-number/20-penalty-and-free-kick/)
 - [Clarification 2-2026 on "use it"](https://passport.world.rugby/laws-of-the-game/law-clarifications/2026/clarification-2-2026/)
-- Frame Sports — [How quick is "quick ball"?](https://framesports.ai/blog/how-quick-is-quick-ball/)
+- Planet Rugby — [To blitz or not to blitz? How the best teams defend](https://www.planetrugby.com/news/to-blitz-or-not-to-blitz-how-the-best-teams-in-the-world-defend-in-the-golden-age-of-rugby)
+- Sportplan — [Defensive systems: drift vs blitz](https://www.sportplan.net/drills/Rugby/trends/defensive-systems-drift-blitz-2025-01.jsp), [Defence line at the ruck](https://www.sportplan.net/s/Rugby/defence-line-at-the-ruck.jsp)
+- The Rugby Magazine — [Defensive systems: blitz or drift](https://therugbymagazine.com/tactics-handbook/defensive-systems-blitz-or-drift)
+- Rugby Coach Weekly — [Defence systems: roles at the ruck, fold or hold](https://rugbycoachweekly.net/rugby-coaching/defence-systems-heads)
+- World Rugby Passport — [Back line defence key factors](https://passport.world.rugby/coaching/key-factor-analysis/unit-skills/back-line-defence/)
+- Frame Sports — [Rugby tackle and collision stats](https://framesports.ai/blog/rugby-tackle-and-collision-stats/), [How quick is quick ball?](https://framesports.ai/blog/how-quick-is-quick-ball/)
 - The Analyst — [Breaking it down: the ruck](https://theanalyst.com/articles/breaking-it-down-the-ruck)
 - arXiv — [Kicking for Goal or Touch? An Expected Points Framework](https://arxiv.org/html/2512.00312v2)
-- Sportplan — [Pick and go / low-volatility rugby](https://www.sportplan.net/drills/Rugby/trends/pick-and-go-low-volatility-rugby-2025-03.jsp), [Kicking for territory](https://www.sportplan.net/drills/Rugby/trends/kicking-territory-strategy-2025-05.jsp)
-- Rugby World — [When to kick and when to run](https://www.rugbyworld.com/featured/rugby-explained-when-to-kick-and-when-to-run-121108)
-- World Rugby — [Pods explained](https://www.world.rugby/news/483679)

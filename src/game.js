@@ -1,25 +1,22 @@
-/* 9-5 Rugby — rendering + UI. All rules live in engine.js. */
+/* 9-5 Rugby — renderer, time control and input. Rules live in sim.js / match.js. */
 (function () {
   'use strict';
-  const E = window.Engine;
+  const { Sim, Match, Plays } = window;
   const $ = (id) => document.getElementById(id);
-  const cv = $('cv');
-  const g = cv.getContext('2d');
+  const cv = $('cv'), g = cv.getContext('2d');
   const VW = cv.width, VH = cv.height;
-  const PPM = 5; // pixels per metre at zoom 1 (whole pitch width fits)
-  const SLOWMO_Z = 1.4;
+  const PPM = 9.4; // pixels per metre at zoom 1 — the full width of the pitch fits
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
-  const ease = (t) => 1 - Math.pow(1 - clamp(t), 3);
-
   const COL = {
-    grassA: '#2f7a3a', grassB: '#2a6f35', line: '#e8f2e0', ingoal: '#276a31',
-    us: '#3d7bff', usDark: '#16348a', them: '#e5483b', themDark: '#7a1710',
-    ball: '#c47a2c', shadow: 'rgba(0,0,0,0.35)', gold: '#ffd23f',
+    grassA: '#2f7a3a', grassB: '#2a6f35', ingoal: '#276a31', line: '#e8f2e0',
+    us: '#3d7bff', usDark: '#122a73', them: '#e5483b', themDark: '#6e140d',
+    gold: '#ffd23f', ball: '#c47a2c',
   };
+  const KEYS = { q: 'passL_pop', a: 'passL_wide', w: 'run', ' ': 'run', e: 'passR_pop', d: 'passR_wide', z: 'pick_L', x: 'pick_R', c: 'kpass_L', v: 'kpass_R', g: 'grubber', b: 'box', f: 'k5022', r: 'drop', t: 'touch', m: 'mark', s: 'set' };
 
   // ---------- settings / screens ----------
-  const settings = { timeScale: 2, opp: 0.5, tips: true, sound: true };
+  const settings = { length: 'standard', opp: 0.5, think: 0.04, sound: true };
   function show(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id)); }
   $('btnHow').onclick = () => show('how');
   $('btnBack').onclick = () => show('title');
@@ -27,7 +24,7 @@
   $('btnPlay').onclick = startMatch;
   $('btnAgain').onclick = startMatch;
 
-  // ---------- sound (tiny square-wave blips) ----------
+  // ---------- sound ----------
   let actx = null;
   function beep(freq, dur, type = 'square', vol = 0.05) {
     if (!settings.sound) return;
@@ -37,570 +34,447 @@
       o.type = type; o.frequency.value = freq;
       v.gain.setValueAtTime(vol, actx.currentTime);
       v.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
-      o.connect(v); v.connect(actx.destination);
-      o.start(); o.stop(actx.currentTime + dur);
-    } catch (e) { /* audio unavailable */ }
+      o.connect(v); v.connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
+    } catch (e) { /* no audio */ }
   }
   const whistle = () => { beep(2400, 0.12, 'sine', 0.06); setTimeout(() => beep(2600, 0.35, 'sine', 0.06), 130); };
 
-  // ---------- match state ----------
-  let S = null;            // engine state
-  let mode = 'idle';       // 'enter' | 'decide' | 'anim' | 'hold' | 'idle'
-  let decStart = 0, pausedAt = 0, paused = false;
-  let lay = null;          // current formation
-  let players = { att: [], def: [] }; // live positions
-  let ball = { x: 50, y: 35, h: 0 };
-  let cam = { x: 50, y: 35, z: 1.15 };
-  let anim = null;         // { segs, i, t, startBall, startPlayers }
-  let pendingEvents = [];
-  let holdUntil = 0;
-  let enterT = 0;
-  let shake = 0;
-  let lastTick = -1;
+  // ---------- state ----------
+  let M = null;
+  let scale = 1;           // current time scale (eases towards target)
+  let paused = false;
+  let holdUntil = 0;       // real-time hold before advancing a dead ball
+  let cam = { x: 50, y: 35, z: 1.0 };
+  let hoverId = null;
+  let bookOpen = false, bookTab = 'plays', bookSel = null;
+  let drawRuns = {};       // id -> [[x,y]]
+  let drag = null;
+  let panelOpenedAt = 0;
+  let lastPendingKey = '';
+
+  function loadSaved() { try { return JSON.parse(localStorage.getItem('95rugby.plays') || '[]'); } catch (e) { return []; } }
+  function savePlays(list) { try { localStorage.setItem('95rugby.plays', JSON.stringify(list)); } catch (e) { /* ignore */ } }
 
   function startMatch() {
-    settings.timeScale = +$('optLength').value;
+    settings.length = $('optLength').value;
     settings.opp = +$('optOpp').value;
-    settings.tips = $('optTips').checked;
+    settings.think = +$('optThink').value;
     settings.sound = $('optSound').checked;
-    document.body.classList.toggle('notips', !settings.tips);
-    S = E.newMatch({ timeScale: settings.timeScale, oppStrength: settings.opp });
+    M = Match.create({ oppStrength: settings.opp, length: settings.length });
+    M.teams.us = 'NINE-FIVE';
     $('feed').innerHTML = '';
+    closeBook();
     show('match');
-    updateHud();
-    players = { att: [], def: [] };
-    queueEvents(S.openingEvents || []);
     whistle();
-    beginDecision();
+    cam = { x: 50, y: 35, z: 1.0 };
+    scale = 1;
   }
 
-  // ---------- formations ----------
-  // Each player has a scrambled spot (s) and a set spot (t). We blend by how
-  // organised that team is right now (a(t) for attack, d(t) for defence).
-  function P(x, y, label) { return { sx: x, sy: y, tx: x, ty: y, label }; }
-  function scr(p, r, dx0, dx1, dy) { p.sx = p.tx + lerp(dx0, dx1, r()); p.sy = clamp(p.ty + (r() - 0.5) * 2 * dy, 1, 69); return p; }
-  const cy = (y) => clamp(y, 1.5, 68.5);
-
-  function buildLayout(dec) {
-    const c = dec.ctx, r = E.makeRng(c.layoutSeed || 1);
-    const att = [], def = [];
-    const x = c.x, y = c.y;
-    if (dec.type === 'breakdown') {
-      const dir = c.openDir;
-      const openTouch = dir > 0 ? 67 : 3, shortTouch = dir > 0 ? 3 : 67;
-      // Attack
-      att.push(P(x - 0.6, y - 0.9), P(x - 0.6, y + 0.9), P(x - 1.4, y));
-      att.push(P(x - 2.2, cy(y - dir * 0.6), '9'));
-      [-1.6, 0, 1.6].forEach((o) => att.push(P(x - 4, cy(y + dir * 5 + o))));
-      [-1.6, 1.6].forEach((o) => att.push(P(x - 5.5, cy(y + dir * 14 + o))));
-      att.push(P(x - 8, cy(y + dir * 9), '10'));
-      att.push(P(x - 10, cy(y + dir * 17)));
-      att.push(P(x - 11.5, cy(y + dir * 24)));
-      att.push(P(x - 12, cy(openTouch - dir * 3)));
-      att.push(P(x - 17, cy(y + dir * 20)));
-      att.push(P(x - 6, cy((y + shortTouch) / 2)));
-      att.forEach((p, i) => (i < 3 ? scr(p, r, -0.5, 0.5, 0.5) : scr(p, r, -10, 3, 9)));
-      // Defence
-      const off = x + 1.3;
-      def.push(P(x + 0.6, y - 0.8), P(x + 0.6, y + 0.8)); // in the ruck
-      def.push(P(off + 0.4, cy(y - 1.8)), P(off + 0.4, cy(y + 1.8))); // guards
-      const R0 = E.read(dec, 0);
-      const ov = Math.max(0, Math.round(R0.overlap));
-      const shortN = 1 + (R0.shortDef || 0);
-      const back = c.backfield;
-      const openN = 15 - 4 - shortN - back;
-      const spread = Math.max(10, c.openW - 6) * (1 - 0.45 * c.narrow);
-      for (let i = 0; i < openN; i++) {
-        const f = (i + 1) / openN;
-        let px = off + (c.rush ? -f * 2.5 : f * 3);
-        let py = y + dir * (3 + f * spread);
-        const p = P(px, cy(py));
-        if (i >= openN - ov) { p.tx = x + 4 + r() * 4; p.ty = cy(y + dir * (1 + r() * 5)); } // out of position = overlap
-        def.push(p);
-      }
-      for (let i = 0; i < shortN; i++) def.push(P(off + 1, cy(y - dir * (4 + i * Math.max(3, (c.shortW - 4) / 2)))));
-      for (let i = 0; i < back; i++) def.push(P(x + 18 + r() * 8, cy(35 + (i === 0 ? dir * 6 : -dir * 14))));
-      def.forEach((p, i) => (i < 2 ? scr(p, r, -0.3, 0.3, 0.3) : scr(p, r, 3, 15, 10)));
-      // two defenders still on the floor near the ruck when scrambled
-      def[2].sx = x + 0.3; def[2].sy = y + 2.5; def[3].sx = x - 0.2; def[3].sy = y - 2.4;
-      return { att, def, ball: { x: x - 1, y }, att_f: 'a', def_f: 'd' };
-    }
-    if (dec.type === 'lineout') {
-      const ty = c.touchY, inn = ty === 0 ? 1 : -1;
-      const at = (m) => ty + inn * m;
-      att.push(P(x, at(-0.8), '2')); // hooker on the touchline
-      for (let i = 0; i < 7; i++) att.push(P(x - 0.6, at(5.5 + i * 1.4), i === 3 ? '5' : null));
-      att.push(P(x - 2, at(16), '9'));
-      att.push(P(x - 10, at(22), '10'));
-      att.push(P(x - 11, at(30)), P(x - 12, at(38)), P(x - 13, at(48)), P(x - 14, at(60)), P(x - 22, at(40)));
-      const shift = { front: -2.5, middle: 0, back: 2.5 }[c.cue] || 0;
-      def.push(P(x + 1, at(4)));
-      for (let i = 0; i < 7; i++) def.push(P(x + 0.6, at(5.5 + i * 1.1 + shift + (i > 2 ? 1 : 0))));
-      def.push(P(x + 2, at(17)));
-      def.push(P(x + 10, at(22)), P(x + 10, at(30)), P(x + 11, at(38)), P(x + 12, at(48)), P(x + 12, at(60)), P(x + 24, at(40)));
-      def.forEach((p) => scr(p, r, 0, 0, 0)); att.forEach((p) => scr(p, r, 0, 0, 0));
-      return { att, def, ball: { x, y: ty }, att_f: 1, def_f: 1 };
-    }
-    if (dec.type === 'scrum') {
-      const dir = c.openDir;
-      [[-0.8, -1.2], [-0.8, 0], [-0.8, 1.2], [-2, -0.6], [-2, 0.6], [-2.4, -1.9], [-2.4, 1.9], [-3.4, 0]].forEach(([dx, dy], i) => att.push(P(x + dx, y + dy, i === 7 ? '8' : null)));
-      att.push(P(x - 1, y - dir * 2.2, '9'));
-      att.push(P(x - 6, cy(y + dir * 7), '10'));
-      att.push(P(x - 7, cy(y + dir * 14)), P(x - 8, cy(y + dir * 21)), P(x - 9, cy(y + dir * 29)), P(x - 12, cy(y + dir * 20)), P(x - 5, cy(y - dir * 9)));
-      [[0.8, -1.2], [0.8, 0], [0.8, 1.2], [2, -0.6], [2, 0.6], [2.4, -1.9], [2.4, 1.9], [3.4, 0]].forEach(([dx, dy]) => def.push(P(x + dx, y + dy)));
-      def.push(P(x + 1, y - dir * 2.2));
-      def.push(P(x + 5.5, cy(y + dir * 7)), P(x + 6, cy(y + dir * 14)), P(x + 6.5, cy(y + dir * 21)), P(x + 7, cy(y + dir * 29)), P(x + 6, cy(y - dir * 9)), P(x + 20, cy(y + dir * 12)));
-      def.forEach((p) => scr(p, r, 0, 0, 0)); att.forEach((p) => scr(p, r, 0, 0, 0));
-      return { att, def, ball: { x: x - 0.2, y }, att_f: 1, def_f: 1 };
-    }
-    if (dec.type === 'penalty' || dec.type === 'freekick') {
-      att.push(P(x - 0.5, y, 'C'));
-      for (let i = 1; i < 15; i++) att.push(P(x - 2 - r() * 10, cy(y + (r() - 0.5) * 50)));
-      att.forEach((p) => scr(p, r, -2, 2, 3));
-      for (let i = 0; i < 15; i++) {
-        const p = P(x + 10 + (i > 12 ? 12 : 0), cy(4 + (i % 13) * 5));
-        p.sx = x + 1 + r() * 6; p.sy = cy(y + (r() - 0.5) * 30);
-        def.push(p);
-      }
-      return { att, def, ball: { x, y }, att_f: 1, def_f: 'retreat' };
-    }
-    if (dec.type === 'kickreturn') {
-      att.push(P(x, y, '15'));
-      for (let i = 1; i < 15; i++) att.push(P(x + 3 + r() * 20, cy(y + (r() - 0.5) * 50)));
-      att.forEach((p, i) => { if (i) { p.tx = x + 2 + (i % 3) * 2; p.ty = cy(y + ((i % 7) - 3) * 4); p.sx = x + 5 + r() * 25; p.sy = cy(y + (r() - 0.5) * 50); } });
-      for (let i = 0; i < 15; i++) {
-        const p = P(x + 9, cy(5 + i * 4.3));
-        p.sx = x + 6 + r() * 30; p.sy = cy(5 + i * 4.3 + (r() - 0.5) * 8);
-        def.push(p);
-      }
-      return { att, def, ball: { x, y }, att_f: 'a', def_f: 'd' };
-    }
-    // restart (your kick-off)
-    for (let i = 0; i < 15; i++) att.push(P(i === 0 ? 50 : 47 - (i % 3) * 4, i === 0 ? 35 : cy(5 + (i % 12) * 5.5), i === 0 ? '10' : null));
-    for (let i = 0; i < 15; i++) def.push(P(i < 10 ? 62 + (i % 3) * 3 : 75 + (i % 3) * 6, cy(i < 10 ? 6 + i * 6.5 : 12 + (i - 10) * 11)));
-    att.forEach((p) => scr(p, r, 0, 0, 0)); def.forEach((p) => scr(p, r, 0, 0, 0));
-    return { att, def, ball: { x: 50, y: 35 }, att_f: 1, def_f: 1 };
-  }
-
-  function factors(t) {
-    const dec = S.decision, R = E.read(dec, t);
-    const f = (k) => (k === 'a' ? R.a : k === 'd' ? R.d : k === 'retreat' ? clamp(t / 2.5) : k);
-    return { fa: f(lay.att_f), fd: f(lay.def_f), R };
-  }
-  function placeFromLayout(t, blend) {
-    const { fa, fd } = factors(t);
-    const put = (arr, live, f) => arr.forEach((p, i) => {
-      const nx = lerp(p.sx, p.tx, f), ny = lerp(p.sy, p.ty, f);
-      if (!live[i]) live[i] = { x: nx, y: ny, label: p.label };
-      const q = live[i];
-      q.label = p.label;
-      if (blend < 1) { q.x = lerp(q.fx, nx, ease(blend)); q.y = lerp(q.fy, ny, ease(blend)); }
-      else { q.x = nx; q.y = ny; }
-    });
-    put(lay.att, players.att, fa);
-    put(lay.def, players.def, fd);
-  }
-
-  // ---------- decision flow ----------
-  const TITLES = {
-    breakdown: 'BREAKDOWN — THE 9 CALLS IT',
-    lineout: 'LINEOUT — THE 5 CALLS IT',
-    scrum: 'SCRUM — YOUR FEED',
-    penalty: 'PENALTY — CAPTAIN\'S CALL',
-    freekick: 'FREE KICK',
-    kickreturn: 'KICK RETURN — BALL IN THE AIR',
-    restart: 'KICK-OFF — YOUR RESTART',
-  };
-
-  function beginDecision() {
-    if (S.over) return fullTime();
-    const dec = S.decision;
-    lay = buildLayout(dec);
-    // remember where everyone is so the new formation blends in
-    for (const k of ['att', 'def']) {
-      lay[k].forEach((p, i) => {
-        const q = players[k][i];
-        if (q) { q.fx = q.x; q.fy = q.y; } else players[k][i] = { x: p.sx, y: p.sy, fx: p.sx, fy: p.sy, label: p.label };
-      });
-    }
-    ball.x = lay.ball.x; ball.y = lay.ball.y; ball.h = 0;
-    mode = 'enter'; enterT = performance.now();
-    $('panel').classList.add('idle');
-    $('decTitle').textContent = TITLES[dec.type] || '';
-    $('decWhere').textContent = where(dec.ctx.x);
-    renderOptions(dec);
-    $('timerFill').style.transform = 'scaleX(1)';
-    $('timerLbl').textContent = '';
-    lastTick = -1;
-    updateHud();
-  }
-
-  function where(x) {
-    const d = Math.round(100 - x);
-    if (x < 22) return 'YOUR 22 · ' + d + 'M TO GO';
-    if (x < 50) return 'YOUR HALF · ' + d + 'M TO GO';
-    if (x < 78) return 'THEIR HALF · ' + d + 'M TO GO';
-    return 'THEIR 22 · ' + d + 'M OUT';
-  }
-
-  function renderOptions(dec) {
-    const box = $('opts');
-    box.innerHTML = '';
-    dec.options.forEach((o, i) => {
-      const b = document.createElement('button');
-      b.className = 'opt';
-      b.dataset.id = o.id;
-      b.innerHTML = '<span><span class="k">' + (i + 1) + '</span> ' + o.label +
-        (o.pct != null ? ' <span class="pct">' + Math.round(o.pct * 100) + '%</span>' : '') + '</span>' +
-        '<span class="d">' + o.desc + '</span>';
-      b.onclick = () => choose(o.id);
-      box.appendChild(b);
-    });
-  }
-
-  function decisionElapsed() {
-    return ((paused ? pausedAt : performance.now()) - decStart) / 1000;
-  }
-
-  function choose(id) {
-    if (mode !== 'decide' || paused) return;
-    const dec = S.decision;
-    const t = decisionElapsed();
-    const opt = dec.options.find((o) => o.id === id);
-    if (opt && opt.expires && t > opt.expires) return;
-    beep(660, 0.06);
-    runResolution(id, t);
-  }
-
-  function timeout() {
-    whistle();
-    runResolution('__timeout', S.decision.window + 0.01);
-  }
-
-  function runResolution(id, t) {
-    const before = { att: players.att.map((p) => ({ ...p })), def: players.def.map((p) => ({ ...p })) };
-    const res = E.resolve(S, id, t);
-    $('panel').classList.add('idle');
-    queueEvents(res.events);
-    anim = { segs: res.anim, i: 0, t0: performance.now(), startBall: { x: ball.x, y: ball.y }, before };
-    if (!anim.segs.length) anim.segs = [{ kind: 'ruck', from: { x: ball.x, y: ball.y }, to: { x: ball.x, y: ball.y }, dur: 0.5 }];
-    mode = 'anim';
-  }
-
-  // ---------- events / flash ----------
+  // ---------- events ----------
   let evQueue = [], evNext = 0;
-  function queueEvents(list) { list.forEach((e) => evQueue.push(e)); }
   function pumpEvents(now) {
+    while (M.events.length) evQueue.push(M.events.shift());
     if (!evQueue.length || now < evNext) return;
     const e = evQueue.shift();
     const div = document.createElement('div');
-    div.className = e.tone;
-    div.textContent = e.text;
-    const feed = $('feed');
-    feed.appendChild(div);
+    div.className = e.tone; div.textContent = e.text;
+    const feed = $('feed'); feed.appendChild(div);
     while (feed.children.length > 4) feed.removeChild(feed.firstChild);
-    if (e.tone === 'score') { flash(e.text.startsWith('TRY') ? 'TRY!' : e.text.startsWith('DROP') ? 'DROP GOAL!' : e.text.startsWith('Pen') ? 'GOAL!' : '', 'gold'); beep(523, 0.1); setTimeout(() => beep(784, 0.2), 110); }
-    if (e.tone === 'oppscore') beep(180, 0.25, 'sawtooth', 0.04);
-    if (e.tone === 'whistle') { whistle(); flash(e.text.split('  ')[0], 'gold'); }
-    if (e.tone === 'bad' && /PENALTY against|INTERCEPT|STOLEN|CHARGED/.test(e.text)) flash(e.text.match(/PENALTY|INTERCEPT|STOLEN|CHARGED/)[0] + '!', 'bad');
-    if (e.tone === 'good' && /PENALTY to you|50:22|TURNOVER/.test(e.text)) flash(e.text.match(/PENALTY|50:22|TURNOVER/)[0] + '!', 'good');
-    updateHud();
-    evNext = now + (e.tone === 'score' || e.tone === 'whistle' ? 900 : 450);
+    const t = e.text;
+    if (e.tone === 'score') { flash(/DROP/.test(t) ? 'DROP GOAL!' : /PENALTY TRY/.test(t) ? 'PENALTY TRY!' : /Penalty goal/.test(t) ? 'GOAL!' : /TRY/.test(t) ? 'TRY!' : '', ''); beep(523, 0.1); setTimeout(() => beep(784, 0.2), 110); }
+    else if (e.tone === 'oppscore') beep(160, 0.25, 'sawtooth', 0.04);
+    else if (e.tone === 'whistle') { whistle(); flash(t.split('  ')[0], ''); }
+    else if (/LINE BREAK/.test(t)) flash('LINE BREAK!', 'good');
+    else if (/INTERCEPT|KNOCK-ON|JACKAL|STOLEN|CHARGED/.test(t)) flash(t.match(/INTERCEPT|KNOCK-ON|JACKAL|STOLEN|CHARGED/)[0] + '!', 'bad');
+    else if (/PENALTY to you|50:22|TURNOVER|ADVANTAGE/.test(t)) flash(t.match(/PENALTY|50:22|TURNOVER|ADVANTAGE/)[0] + (/ADVANTAGE/.test(t) ? '' : '!'), 'good');
+    else if (/PENALTY against/.test(t)) flash('PENALTY', 'bad');
+    evNext = now + (e.tone === 'score' || e.tone === 'whistle' ? 900 : 380);
   }
   function flash(text, kind) {
     if (!text) return;
-    const f = $('flash');
-    f.className = '';
-    void f.offsetWidth;
-    f.textContent = text;
-    f.className = 'show ' + (kind || '');
+    const f = $('flash'); f.className = ''; void f.offsetWidth;
+    f.textContent = text; f.className = 'show ' + (kind || '');
   }
 
-  // ---------- HUD ----------
+  // ---------- HUD / chips / buttons ----------
   function updateHud() {
-    if (!S) return;
-    $('usName').textContent = S.teams.us;
-    $('themName').textContent = S.teams.them;
-    $('usScore').textContent = S.score.us;
-    $('themScore').textContent = S.score.them;
-    const m = Math.min(Math.floor(S.clock / 60), 99);
-    $('clock').textContent = m + "'";
-    $('halfLbl').textContent = S.half === 1 ? '1ST HALF' : '2ND HALF';
-    $('clock').parentElement.classList.toggle('red', S.clock >= (S.half === 1 ? E.HALF : E.HALF * 2));
+    $('usScore').textContent = M.score.us; $('themScore').textContent = M.score.them;
+    $('clock').textContent = Math.min(99, Math.floor(M.clock / 60)) + "'";
+    $('halfLbl').textContent = M.half === 1 ? '1ST HALF' : '2ND HALF';
+    $('clock').parentElement.classList.toggle('red', M.clock >= (M.half === 1 ? Match.HALF : Match.HALF * 2));
+  }
+  function chip(cls, k, v) { return '<span class="' + cls + '">' + k + ' <b>' + v + '</b></span>'; }
+  function updateChips() {
+    const w = M.w;
+    let h = '';
+    if (w.mode !== 'idle') {
+      h += chip(w.opp.sys === 'rush' ? 'y' : '', 'DEFENCE', Sim.DEF_SYSTEMS[w.opp.sys].name);
+      h += chip('', 'PHASE', w.phase);
+      if (w.lastRuckSpeed) { const rs = w.lastRuckSpeed; h += chip(rs < 3 ? 'g' : rs < 5 ? 'y' : 'r', 'RUCK', rs.toFixed(1) + 's ' + (rs < 3 ? 'QUICK' : rs < 5 ? 'OK' : 'SLOW')); }
+      h += chip(w.fatigue > 0.6 ? 'r' : w.fatigue > 0.3 ? 'y' : 'g', 'FORWARDS', w.fatigue > 0.6 ? 'GASSED' : w.fatigue > 0.3 ? 'BLOWING' : 'FRESH');
+      const off = w.D.filter((p) => p.retreat && p.ground <= 0).length;
+      if (off && (w.mode === 'ruck' || w.pending)) h += chip('g', 'OFFSIDE / RETREATING', off);
+      if (w.pending && w.pending.kind === 'ruck' && w.ruck && w.ruck.useItAt) h += chip('y', 'USE IT', Math.max(0, w.ruck.useItAt - w.t).toFixed(1) + 's');
+      if (w.advantage) h += chip('g', 'ADVANTAGE', 'PLAYING ON');
+    }
+    $('chips').innerHTML = h;
   }
 
-  function chip(cls, k, v) { return '<span class="' + cls + '">' + k + ' <b>' + v + '</b></span>'; }
-  function renderRead(t) {
-    const dec = S.decision, c = dec.ctx, R = E.read(dec, t);
-    const st = (v, a, b, c2) => (v < 0.45 ? a : v < 0.8 ? b : c2);
-    let h = '';
-    if (dec.type === 'breakdown') {
-      h += chip(c.ruck === 'dominant' ? 'g' : c.ruck === 'poor' ? 'r' : '', 'RUCK', c.ruck === 'poor' ? 'POOR · JACKAL!' : c.ruck.toUpperCase());
-      h += chip(R.d < 0.45 ? 'g' : R.d < 0.8 ? 'y' : 'r', 'DEFENCE', st(R.d, 'SCRAMBLING', 'REALIGNING', 'SET'));
-      h += chip(R.a < 0.45 ? 'r' : R.a < 0.8 ? 'y' : 'g', 'YOUR SHAPE', st(R.a, 'SCATTERED', 'FORMING', 'SET'));
-      const ov = Math.round(R.overlap);
-      h += chip(ov > 0 ? 'g' : ov < 0 ? 'r' : '', 'OPEN ' + Math.round(c.openW) + 'M', ov > 0 ? '+' + ov + ' OVERLAP' : ov < 0 ? 'OUTNUMBERED' : 'EVEN');
-      if (c.shortW >= 6) h += chip(R.shortAtt > R.shortDef ? 'g' : '', 'BLIND ' + Math.round(c.shortW) + 'M', R.shortAtt + 'V' + R.shortDef);
-      h += chip(c.backfield === 0 ? 'g' : '', 'BACKFIELD', c.backfield === 0 ? 'EMPTY' : c.backfield + ' DEEP');
-      h += chip(c.rush ? 'y' : '', 'LINE', c.rush ? 'RUSHING' : 'DRIFTING');
-      h += chip(S.fatigue > 0.6 ? 'r' : S.fatigue > 0.3 ? 'y' : 'g', 'FORWARDS', S.fatigue > 0.6 ? 'GASSED' : S.fatigue > 0.3 ? 'BLOWING' : 'FRESH');
-      h += chip('', 'PHASE', c.phase);
-    } else if (dec.type === 'lineout') {
-      h += chip('y', 'THEIR JUMPERS', 'STACKED ' + c.cue.toUpperCase());
-      h += chip('', 'TO GO', Math.round(100 - c.x) + 'M');
-      if (dec.options.some((o) => o.id === 'quick')) h += chip(t < 2 ? 'g' : 'r', 'QUICK THROW', t < 2 ? 'ON' : 'GONE');
-    } else if (dec.type === 'scrum') {
-      h += chip('', 'OPEN SIDE', Math.round(c.openW) + 'M');
-      h += chip('', 'BLIND SIDE', Math.round(c.shortW) + 'M');
-      h += chip('', 'THEIR PACK', settings.opp > 0.6 ? 'HEAVY' : settings.opp < 0.4 ? 'LIGHT' : 'EVEN');
-    } else if (dec.type === 'penalty' || dec.type === 'freekick') {
-      const back = Math.round(10 * clamp(t / 2.5));
-      h += chip(back < 10 ? 'g' : 'r', 'THEIR D RETREAT', back + '/10M');
-      if (c.gp != null && c.gp >= 0.12) h += chip(c.gp > 0.7 ? 'g' : c.gp > 0.45 ? 'y' : 'r', 'GOAL', Math.round(c.gp * 100) + '%');
-      if (c.reason) h += chip('', 'FOR', c.reason.toUpperCase());
-    } else if (dec.type === 'kickreturn') {
-      h += chip(R.d < 0.45 ? 'g' : R.d < 0.8 ? 'y' : 'r', 'THEIR CHASE', st(R.d, 'RAGGED', 'CLOSING', 'ORGANISED'));
-      h += chip(R.a < 0.45 ? 'r' : 'g', 'YOUR SUPPORT', R.a < 0.45 ? 'ISOLATED' : 'ARRIVING');
-    } else if (dec.type === 'restart') {
-      const diff = S.score.us - S.score.them;
-      h += chip(diff >= 0 ? 'g' : 'r', 'SCORE', diff > 0 ? 'UP ' + diff : diff < 0 ? 'DOWN ' + -diff : 'LEVEL');
-    }
-    $('read').innerHTML = h;
+  let lastOpts = null;
+  function markAvailable() {
+    const w = M.w, h = Sim.holder(w);
+    return !!(w.pending && w.pending.kind === 'gather' && h && h.x <= 22 && !M.panel);
   }
+  function updateButtons() {
+    const live = !!(M.w.pending && !M.panel && !M.next && !bookOpen);
+    const o = live ? Sim.options(M.w) : null;
+    lastOpts = o;
+    $('bar').classList.toggle('live', live);
+    document.querySelectorAll('#bar button').forEach((b) => {
+      const id = b.dataset.id;
+      const ok = live && (id === 'mark' ? markAvailable() : o[id] && o[id].ok);
+      b.classList.toggle('on', !!ok); b.classList.toggle('off', !ok);
+      if (id === 'drop' && o && o.drop.ok) b.firstChild.textContent = 'DROP ' + Math.round(o.drop.pct * 100) + '%';
+      else if (id === 'drop') b.firstChild.textContent = 'DROP GOAL';
+      if (id === 'touch' && o && o.touch.ok && o.touch.end) b.firstChild.textContent = 'KICK DEAD';
+      else if (id === 'touch') b.firstChild.textContent = 'KICK TO TOUCH';
+    });
+  }
+  function press(id) {
+    if (!M || paused) return;
+    if (id === 'set') { if (bookOpen) closeBook(); else openBook(); return; }
+    if (bookOpen || M.panel || M.next || !M.w.pending) return;
+    if (id === 'mark') { if (markAvailable()) { Match.callMark(M); beep(700, 0.06); } return; }
+    const o = Sim.options(M.w)[id];
+    if (!o || !o.ok) return;
+    if (Object.keys(drawRuns).length) { Sim.setRuns(M.w, drawRuns); drawRuns = {}; }
+    if (Match.act(M, id)) { beep(660, 0.05); hoverId = null; }
+  }
+  document.querySelectorAll('#bar button').forEach((b) => {
+    b.addEventListener('click', () => press(b.dataset.id));
+    b.addEventListener('mouseenter', () => (hoverId = b.dataset.id));
+    b.addEventListener('mouseleave', () => { if (hoverId === b.dataset.id) hoverId = null; });
+  });
+
+  // ---------- call card (set pieces / penalties) ----------
+  let shownPanel = null;
+  function renderPanel() {
+    const P = M.panel;
+    const card = $('callCard');
+    if (P === shownPanel) {
+      if (P) P.options.forEach((o, i) => { if (o.expires) { const el = $('callOpts').children[i]; el.classList.toggle('off', (performance.now() - panelOpenedAt) / 1000 > o.expires); } });
+      return;
+    }
+    shownPanel = P;
+    if (!P) { card.classList.add('hidden'); return; }
+    panelOpenedAt = performance.now();
+    card.classList.remove('hidden');
+    $('callTitle').textContent = P.title;
+    $('callChips').innerHTML = (P.chips || []).map((c) => '<span>' + c[0] + ' <b>' + c[1] + '</b></span>').join('');
+    const box = $('callOpts'); box.innerHTML = '';
+    P.options.forEach((o, i) => {
+      const b = document.createElement('button');
+      b.className = 'copt' + (o.ok === false ? ' off' : '');
+      b.innerHTML = '<span><span class="k">' + (i + 1) + '</span> ' + o.label + (o.pct != null ? ' <span class="pct">' + Math.round(o.pct * 100) + '%</span>' : '') + '</span><span class="d">' + o.desc + '</span>';
+      b.onclick = () => choosePanel(i);
+      box.appendChild(b);
+    });
+  }
+  function choosePanel(i) {
+    const P = M.panel; if (!P) return;
+    const o = P.options[i]; if (!o || o.ok === false) return;
+    if (o.expires && (performance.now() - panelOpenedAt) / 1000 > o.expires) return;
+    beep(660, 0.05);
+    Match.choosePanel(M, o.id);
+  }
+
+  // ---------- playbook (S) ----------
+  function allPlays() { return Plays.PLAYS.concat(loadSaved()); }
+  function openBook() {
+    const o = M.w.pending && Sim.options(M.w);
+    if (!o || !o.set.ok || M.panel) return;
+    bookOpen = true; bookSel = null;
+    $('book').classList.remove('hidden');
+    renderBook();
+  }
+  function closeBook() { bookOpen = false; drag = null; $('book').classList.add('hidden'); }
+  function renderBook() {
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === bookTab));
+    $('tabPlays').classList.toggle('hidden', bookTab !== 'plays');
+    $('tabDraw').classList.toggle('hidden', bookTab !== 'draw');
+    const list = $('playList'); list.innerHTML = '';
+    allPlays().forEach((p, i) => {
+      const b = document.createElement('button');
+      b.className = 'copt' + (bookSel === i ? ' sel' : '');
+      b.innerHTML = '<span><span class="k">' + (i + 1) + '</span> ' + p.name + '</span><span class="d">' + (p.desc || 'Your drawn play: runner lines only.') + '</span>';
+      b.onclick = () => { bookSel = i; renderBook(); };
+      b.ondblclick = () => { bookSel = i; runSelected(); };
+      list.appendChild(b);
+    });
+    $('btnRunPlay').disabled = bookSel == null;
+  }
+  function runSelected() {
+    const p = allPlays()[bookSel]; if (!p) return;
+    closeBook();
+    if (Object.keys(drawRuns).length) { Sim.setRuns(M.w, drawRuns); drawRuns = {}; }
+    Sim.applyPlay(M.w, p);
+    M.stats.decisions++;
+    beep(660, 0.05);
+  }
+  document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { bookTab = t.dataset.tab; renderBook(); }));
+  $('btnRunPlay').onclick = runSelected;
+  $('btnUseRuns').onclick = () => { closeBook(); };
+  $('btnClearRuns').onclick = () => { drawRuns = {}; };
+  $('btnSaveRuns').onclick = () => {
+    const h = Sim.holder(M.w); if (!h || !Object.keys(drawRuns).length) return;
+    const runs = {};
+    for (const id in drawRuns) {
+      const p = M.w.players[id];
+      runs[p.num] = drawRuns[id].map(([x, y]) => [+(x - (h.x + 1)).toFixed(1), +((y - h.y) * M.w.dir).toFixed(1)]);
+    }
+    const saved = loadSaved();
+    saved.push({ id: 'my' + Date.now(), name: 'My Play ' + (saved.length + 1), desc: 'Drawn runner lines (' + Object.keys(runs).length + ' runners).', runs, steps: [] });
+    savePlays(saved);
+    flash('SAVED', 'good');
+  };
+
+  // drag-to-draw on the pitch
+  function toWorld(ev) {
+    const rc = cv.getBoundingClientRect();
+    const sx = ((ev.clientX - rc.left) / rc.width) * VW, sy = ((ev.clientY - rc.top) / rc.height) * VH;
+    const ppm = PPM * cam.z;
+    return { x: cam.x + (sx - VW / 2) / ppm, y: cam.y + (sy - VH / 2) / ppm };
+  }
+  cv.addEventListener('pointerdown', (ev) => {
+    if (!bookOpen || bookTab !== 'draw') return;
+    const p = toWorld(ev), h = Sim.holder(M.w);
+    let best = null, bd = 2.5;
+    for (const a of M.w.A) { if (a === h) continue; const d = Math.hypot(a.x - p.x, a.y - p.y); if (d < bd) { bd = d; best = a; } }
+    if (best) { drag = { id: best.id, x: p.x, y: p.y }; cv.setPointerCapture(ev.pointerId); }
+  });
+  cv.addEventListener('pointermove', (ev) => { if (drag) { const p = toWorld(ev); drag.x = p.x; drag.y = clamp(p.y, 1, 69); } });
+  cv.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const a = M.w.players[drag.id];
+    if (Math.hypot(drag.x - a.x, drag.y - a.y) > 1.5) drawRuns[drag.id] = [[drag.x, drag.y]];
+    drag = null;
+  });
+
+  // ---------- input ----------
+  function togglePause() {
+    if (!M || !$('match').classList.contains('active')) return;
+    paused = !paused;
+    $('pausedOverlay').classList.toggle('show', paused);
+  }
+  $('pausedOverlay').onclick = togglePause;
+  window.addEventListener('keydown', (e) => {
+    if (!M || !$('match').classList.contains('active')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'p') return togglePause();
+    if (k === 'escape') { if (bookOpen) closeBook(); else togglePause(); return; }
+    if (M.panel && /^[1-6]$/.test(k)) return choosePanel(+k - 1);
+    if (bookOpen && /^[1-9]$/.test(k)) { bookSel = +k - 1; renderBook(); return; }
+    if (bookOpen && k === 'enter') return runSelected();
+    if (KEYS[k]) { e.preventDefault(); press(KEYS[k]); }
+  });
 
   // ---------- main loop ----------
+  let lastT = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
-    if (!S || !$('match').classList.contains('active')) return;
+    const rdt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+    if (!M || !$('match').classList.contains('active')) return;
     pumpEvents(now);
-    if (paused) { draw(now); return; }
-    const dec = S.decision;
-
-    if (mode === 'enter') {
-      const b = (now - enterT) / 450;
-      placeFromLayout(0, b);
-      cam.z = lerp(cam.z, SLOWMO_Z, 0.12);
-      if (b >= 1 && !evQueue.length) {
-        mode = 'decide';
-        decStart = now;
-        $('panel').classList.remove('idle');
-        renderRead(0);
-      } else renderRead(0);
-    } else if (mode === 'decide') {
-      const t = decisionElapsed();
-      const w = dec.window;
-      placeFromLayout(t, 1);
-      cam.z = lerp(cam.z, SLOWMO_Z, 0.08);
-      renderRead(t);
-      const left = Math.max(0, w - t);
-      $('timerFill').style.transform = 'scaleX(' + left / w + ')';
-      const tm = $('timer');
-      tm.classList.toggle('warn', left < w * 0.5 && left >= w * 0.25);
-      tm.classList.toggle('danger', left < w * 0.25);
-      $('timerLbl').textContent = (dec.type === 'breakdown' ? '"USE IT!"  ' : dec.type === 'lineout' || dec.type === 'scrum' ? 'SHOT CLOCK  ' : '') + left.toFixed(1) + 's';
-      const sec = Math.ceil(left);
-      if (sec !== lastTick && sec <= 2 && sec > 0) { beep(880, 0.05); lastTick = sec; }
-      document.querySelectorAll('.opt').forEach((b) => {
-        const o = dec.options.find((x) => x.id === b.dataset.id);
-        if (o && o.expires) b.classList.toggle('expired', t > o.expires);
-      });
-      if (t >= w) timeout();
-    } else if (mode === 'anim') {
-      stepAnim(now);
-    } else if (mode === 'hold') {
-      if (now >= holdUntil && !evQueue.length) beginDecision();
+    if (!paused) {
+      const w = M.w;
+      let target = 1;
+      if (M.panel || M.next || bookOpen) target = 0;
+      else if (w.pending) target = settings.think;
+      // ease into slow-mo, snap back out quickly once you have chosen
+      const k = target < scale ? 1 - Math.exp(-rdt * 9) : 1 - Math.exp(-rdt * 6);
+      scale = lerp(scale, target, k);
+      if (Math.abs(scale - target) < 0.002) scale = target;
+      let gdt = rdt * scale;
+      while (gdt > 0) { const d = Math.min(gdt, 1 / 60); Match.update(M, d); gdt -= d; if (M.next || M.panel) break; }
+      if (M.next) {
+        if (!holdUntil) holdUntil = now + 1100;
+        if (now >= holdUntil && !evQueue.length && !M.events.length) { holdUntil = 0; Match.advance(M); scale = 1; }
+      }
+      if (M.over && !evQueue.length && !M.events.length) return fullTime();
+      // a new decision: chime once
+      const pk = w.pending ? w.pending.kind + w.pending.t.toFixed(2) : '';
+      if (pk && pk !== lastPendingKey) beep(990, 0.04, 'triangle', 0.03);
+      lastPendingKey = pk;
     }
+    renderPanel();
+    updateButtons();
+    updateHud();
+    updateChips();
     draw(now);
   }
 
-  function stepAnim(now) {
-    const seg = anim.segs[anim.i];
-    const u = clamp((now - anim.t0) / 1000 / seg.dur);
-        cam.z = lerp(cam.z, 1.0, 0.05); // back to full pace
-    if (u > 0 && !seg.flashed) {
-      seg.flashed = true;
-      if (seg.label && !['THROW', 'KICK', 'SCRUM'].includes(seg.label)) flash(seg.label, /INTERCEPT|KNOCK|CHARGED|HELD|TOUCH|JACKAL|ISOLATED|CLEARED|DEAD/.test(seg.label) ? 'bad' : seg.kind === 'try' ? '' : 'good');
-      if (seg.kind === 'kick') beep(300, 0.08, 'triangle', 0.08);
-      if (seg.kind === 'tackle') { shake = 6; beep(90, 0.12, 'square', 0.06); }
-    }
-    const e = seg.kind === 'kick' ? u : ease(u);
-    const bx = lerp(seg.from.x, seg.to.x, e), by = lerp(seg.from.y, seg.to.y, e);
-    ball.x = bx; ball.y = by;
-    ball.h = seg.kind === 'kick' ? Math.sin(Math.PI * u) * Math.min(18, 4 + Math.hypot(seg.to.x - seg.from.x, seg.to.y - seg.from.y) * 0.35) : seg.kind === 'pass' ? Math.sin(Math.PI * u) * 1.2 : 0;
-    // carrier: nearest attacker runs with the ball
-    if (seg.kind === 'run' || seg.kind === 'pass' || seg.kind === 'try') {
-      if (seg.carrier == null) seg.carrier = nearest(players.att, seg.to);
-      if (seg.kind !== 'pass' || u > 0.95) { const c = players.att[seg.carrier]; c.x = bx; c.y = by; }
-    }
-    // everybody drifts with play; defenders hunt the ball
-    const dt = 1 / 60;
-    players.att.forEach((p, i) => { if (seg.carrier !== i) { p.x += (ball.x - 3 - p.x) * 0.012; p.y += (ball.y - p.y) * 0.004; } });
-    players.def.forEach((p) => {
-      const dx = ball.x - p.x, dy = ball.y - p.y, d = Math.hypot(dx, dy) || 1;
-      const sp = d < 25 ? 9 : 3;
-      p.x += (dx / d) * sp * dt; p.y += (dy / d) * sp * dt;
-    });
-    if (u >= 1) {
-      anim.i++;
-      anim.t0 = now;
-      if (anim.i >= anim.segs.length) {
-        mode = 'hold';
-        holdUntil = now + 500;
-        updateHud();
+  // ---------- drawing ----------
+  function S(x, y) { const ppm = PPM * cam.z; return [VW / 2 + (x - cam.x) * ppm, VH / 2 + (y - cam.y) * ppm]; }
+  function draw() {
+    const w = M.w;
+    const slow = 1 - clamp(scale);
+    const zTarget = 1.0 + slow * 0.05;
+    cam.z = lerp(cam.z, zTarget, 0.08);
+    const ppm = PPM * cam.z;
+    const halfW = VW / 2 / ppm, halfH = VH / 2 / ppm;
+    const fx = w.ball.x + 6, fy = w.ball.y;
+    cam.x = lerp(cam.x, clamp(fx, -12 + halfW, 112 - halfW), 0.06);
+    cam.y = lerp(cam.y, halfH * 2 >= 74 ? 35 : clamp(fy, -2 + halfH, 72 - halfH), 0.06);
+    g.fillStyle = '#1d4f26'; g.fillRect(0, 0, VW, VH);
+    drawPitch();
+    drawLines(w);
+    drawRunsLayer(w);
+    drawPlayers(w, ppm);
+    drawBall(w, ppm);
+    drawPreview(w);
+    if (slow > 0.02) {
+      g.fillStyle = 'rgba(0,0,0,' + (0.1 * slow).toFixed(3) + ')';
+      for (let yy = 0; yy < VH; yy += 4) g.fillRect(0, yy, VW, 1);
+      const grd = g.createRadialGradient(VW / 2, VH / 2, VH * 0.35, VW / 2, VH / 2, VW * 0.7);
+      grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,' + (0.45 * slow).toFixed(3) + ')');
+      g.fillStyle = grd; g.fillRect(0, 0, VW, VH);
+      if (w.pending && !M.panel) {
+        g.font = '14px "Press Start 2P", monospace'; g.fillStyle = COL.gold;
+        g.fillText(settings.think === 0 ? 'YOUR CALL' : 'SLOW-MO · YOUR CALL', VW - 330, VH - 18);
       }
     }
   }
-  function nearest(arr, pt) {
-    let bi = 0, bd = 1e9;
-    arr.forEach((p, i) => { const d = Math.hypot(p.x - pt.x, p.y - pt.y); if (d < bd && i !== 0) { bd = d; bi = i; } });
-    return bi;
-  }
 
-  // ---------- drawing ----------
-  function toScreen(x, y) {
-    const ppm = PPM * cam.z;
-    return [Math.round(VW / 2 + (x - cam.x) * ppm), Math.round(VH / 2 + (y - cam.y) * ppm)];
-  }
-  function draw(now) {
-    // camera follows the ball
-    const ppm = PPM * cam.z;
-    const halfW = VW / 2 / ppm, halfH = VH / 2 / ppm;
-    let fx = ball.x + 4, fy = ball.y;
-    if ((mode === 'decide' || mode === 'enter') && S && S.decision && S.decision.ctx) {
-      const c = S.decision.ctx;
-      fx = c.x + 3;
-      fy = c.openDir ? c.y + c.openDir * 10 : (c.y != null ? c.y : 35); // look towards the open side
-    }
-    const tx = clamp(fx, -12 + halfW, 112 - halfW);
-    const ty = halfH * 2 >= 74 ? 35 : clamp(fy, -2 + halfH, 72 - halfH);
-    cam.x = lerp(cam.x, tx, 0.1); cam.y = lerp(cam.y, ty, 0.1);
-    const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
-    shake = Math.max(0, shake - 0.5);
-    g.save();
-    g.translate(sx, sy);
-    g.fillStyle = '#1d4f26'; g.fillRect(-10, -10, VW + 20, VH + 20);
-    drawPitch(ppm);
-    drawPlayers(ppm);
-    drawBall(ppm);
-    g.restore();
-    // slow-mo treatment
-    if (mode === 'decide' || mode === 'enter') {
-      g.fillStyle = 'rgba(0,0,0,0.12)';
-      for (let yy = 0; yy < VH; yy += 3) g.fillRect(0, yy, VW, 1);
-      const grd = g.createRadialGradient(VW / 2, VH / 2, VH * 0.3, VW / 2, VH / 2, VW * 0.65);
-      grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,0.55)');
-      g.fillStyle = grd; g.fillRect(0, 0, VW, VH);
-      g.font = '8px "Press Start 2P", monospace';
-      g.fillStyle = COL.gold;
-      g.fillText('SLOW-MO', 10, 18);
-      if (paused) return;
-    }
-  }
-
-  function drawPitch(ppm) {
-    // grass stripes every 5m, in-goals 10m
+  function drawPitch() {
     for (let m = -10; m < 110; m += 5) {
-      const [x0, y0] = toScreen(m, 0), [x1, y1] = toScreen(m + 5, 70);
-      g.fillStyle = m < 0 || m >= 100 ? COL.ingoal : (Math.floor(m / 5) % 2 ? COL.grassA : COL.grassB);
-      g.fillRect(x0, y0, x1 - x0 + 1, y1 - y0);
+      const [x0, y0] = S(m, 0), [x1, y1] = S(m + 5, 70);
+      g.fillStyle = m < 0 || m >= 100 ? COL.ingoal : Math.floor(m / 5) % 2 ? COL.grassA : COL.grassB;
+      g.fillRect(Math.floor(x0), y0, Math.ceil(x1 - x0) + 1, y1 - y0);
     }
     g.fillStyle = COL.line;
     const vline = (m, dashed) => {
-      const [x, y0] = toScreen(m, 0), [, y1] = toScreen(m, 70);
-      if (!dashed) g.fillRect(x, y0, 2, y1 - y0);
-      else for (let yy = y0; yy < y1; yy += 10) g.fillRect(x, yy, 1, 5);
+      const [x, y0] = S(m, 0), [, y1] = S(m, 70);
+      if (!dashed) g.fillRect(x - 1, y0, 3, y1 - y0);
+      else for (let yy = y0; yy < y1; yy += 16) g.fillRect(x, yy, 2, 8);
     };
-    [0, 22, 50, 78, 100].forEach((m) => vline(m));
-    [40, 60, 5, 95].forEach((m) => vline(m, true));
-    vline(-10); vline(110);
+    [0, 22, 50, 78, 100].forEach((m) => vline(m)); [40, 60, 5, 95].forEach((m) => vline(m, true)); vline(-10); vline(110);
     const hline = (yy, dashed) => {
-      const [x0, y] = toScreen(-10, yy), [x1] = toScreen(110, yy);
-      if (!dashed) g.fillRect(x0, y, x1 - x0, 2);
-      else for (let m = 0; m <= 100; m += 5) { const [x] = toScreen(m, yy); g.fillRect(x - 2, y, 4, 1); }
+      const [x0, y] = S(-10, yy), [x1] = S(110, yy);
+      if (!dashed) g.fillRect(x0, y - 1, x1 - x0, 3);
+      else for (let m = 0; m <= 100; m += 5) { const [x] = S(m, yy); g.fillRect(x - 3, y, 6, 2); }
     };
-    hline(0); hline(70);
-    [5, 15, 55, 65].forEach((yy) => hline(yy, true));
-    // posts
-    [0, 100].forEach((m) => {
-      const [x, y0] = toScreen(m, 32.2), [, y1] = toScreen(m, 37.8);
-      g.fillStyle = '#fff';
-      g.fillRect(x - 1, y0, 4, y1 - y0);
-      g.fillRect(x - 2, y0 - 2, 6, 4); g.fillRect(x - 2, y1 - 2, 6, 4);
-    });
-    // labels
-    g.font = '8px "Press Start 2P", monospace';
-    g.fillStyle = 'rgba(232,242,224,0.35)';
-    [[22, '22'], [50, '50'], [78, '22']].forEach(([m, t]) => { const [x, y] = toScreen(m, 2.5); g.fillText(t, x + 4, y + 8); });
-    // attacking arrow
-    const [ax, ay] = toScreen(104, 35);
-    g.fillStyle = 'rgba(255,210,63,0.35)';
-    g.fillText('>>', ax - 6, ay + 4);
+    hline(0); hline(70); [5, 15, 55, 65].forEach((yy) => hline(yy, true));
+    [0, 100].forEach((m) => { const [x, y0] = S(m, 32.2), [, y1] = S(m, 37.8); g.fillStyle = '#fff'; g.fillRect(x - 2, y0, 5, y1 - y0); g.fillRect(x - 4, y0 - 3, 9, 6); g.fillRect(x - 4, y1 - 3, 9, 6); });
+    g.font = '12px "Press Start 2P", monospace'; g.fillStyle = 'rgba(232,242,224,0.3)';
+    [[22, '22'], [50, '50'], [78, '22']].forEach(([m, t]) => { const [x, y] = S(m, 2.5); g.fillText(t, x + 6, y + 10); });
+    const [ax, ay] = S(105, 35); g.fillStyle = 'rgba(255,210,63,0.35)'; g.fillText('>>', ax - 12, ay + 6);
   }
 
-  function drawPlayers(ppm) {
-    const sz = Math.max(4, Math.round(ppm * 0.9));
-    const one = (p, col, dark) => {
-      const [x, y] = toScreen(p.x, p.y);
-      g.fillStyle = COL.shadow; g.fillRect(x - sz / 2 + 1, y - sz / 2 + 2, sz, sz);
-      g.fillStyle = dark; g.fillRect(x - sz / 2 - 1, y - sz / 2 - 1, sz + 2, sz + 2);
-      g.fillStyle = col; g.fillRect(x - sz / 2, y - sz / 2, sz, sz);
-      if (p.label && cam.z > 1.25) {
-        g.font = '8px "Press Start 2P", monospace';
-        g.fillStyle = '#000'; g.fillText(p.label, x - 3, y - sz / 2 - 3);
-        g.fillStyle = COL.gold; g.fillText(p.label, x - 4, y - sz / 2 - 4);
+  function dashed(x0, y0, x1, y1, col, wdt, dash) {
+    g.strokeStyle = col; g.lineWidth = wdt; g.setLineDash(dash || [10, 8]);
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.setLineDash([]);
+  }
+  function drawLines(w) {
+    if (w.mode === 'ruck' || w.mode === 'set' || (w.pending && (w.pending.kind === 'ruck' || w.pending.kind === 'set'))) {
+      // gain line and the defence's offside line
+      const gx = w.ruck ? w.ruck.x : w.sp ? w.sp.x : w.ball.x;
+      const [a0, b0] = S(gx, 0), [, b1] = S(gx, 70);
+      dashed(a0, b0, a0, b1, 'rgba(255,210,63,0.45)', 2, [6, 10]);
+      const [c0, d0] = S(w.Lx, 0), [, d1] = S(w.Lx, 70);
+      dashed(c0, d0, c0, d1, 'rgba(229,72,59,0.55)', 2, [12, 8]);
+    }
+  }
+  function arrow(from, to, col, wdt, dash) {
+    const [x0, y0] = S(from.x, from.y), [x1, y1] = S(to.x, to.y);
+    dashed(x0, y0, x1, y1, col, wdt, dash);
+    const a = Math.atan2(y1 - y0, x1 - x0);
+    g.fillStyle = col; g.beginPath();
+    g.moveTo(x1, y1); g.lineTo(x1 - 12 * Math.cos(a - 0.4), y1 - 12 * Math.sin(a - 0.4)); g.lineTo(x1 - 12 * Math.cos(a + 0.4), y1 - 12 * Math.sin(a + 0.4)); g.fill();
+  }
+  function drawRunsLayer(w) {
+    // runs drawn in the editor
+    for (const id in drawRuns) { const p = w.players[id]; drawRuns[id].forEach((pt) => arrow(p, { x: pt[0], y: pt[1] }, 'rgba(120,170,255,0.9)', 3, [8, 6])); }
+    if (drag) arrow(w.players[drag.id], drag, 'rgba(255,210,63,0.9)', 3, [8, 6]);
+    // queued runs (from a play) and active runs
+    for (const p of w.A) if (p.run && p.run.active) { let from = p; for (let i = p.run.i; i < p.run.pts.length; i++) { const pt = { x: p.run.pts[i][0], y: p.run.pts[i][1] }; arrow(from, pt, 'rgba(120,170,255,0.5)', 2, [6, 6]); from = pt; } }
+    // play preview in the book
+    if (bookOpen && bookTab === 'plays' && bookSel != null) {
+      const pv = Sim.previewPlay(w, allPlays()[bookSel]);
+      if (pv) {
+        pv.runs.forEach((r) => { let from = r.from; r.pts.forEach((pt) => { arrow(from, pt, 'rgba(120,170,255,0.95)', 3, [8, 6]); from = pt; }); });
+        pv.passes.forEach((ps) => arrow(ps.from, ps.to, 'rgba(255,210,63,0.95)', 3, [3, 5]));
       }
-    };
-    players.def.forEach((p) => one(p, COL.them, COL.themDark));
-    players.att.forEach((p) => one(p, COL.us, COL.usDark));
+    }
   }
 
-  function drawBall(ppm) {
-    const [x, y] = toScreen(ball.x, ball.y);
-    const lift = Math.round(ball.h * ppm * 0.6);
-    g.fillStyle = COL.shadow; g.fillRect(x - 2, y, 5, 2);
-    g.fillStyle = '#fff'; g.fillRect(x - 3, y - 2 - lift, 7, 5);
-    g.fillStyle = COL.ball; g.fillRect(x - 2, y - 1 - lift, 5, 3);
+  function drawPlayers(w, ppm) {
+    const sz = Math.max(8, Math.round(ppm * 0.95));
+    const h = Sim.holder(w);
+    const one = (p) => {
+      const [x, y] = S(p.x, p.y);
+      const us = p.team === 'A';
+      const col = us ? COL.us : COL.them, dark = us ? COL.usDark : COL.themDark;
+      g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x - sz / 2 + 2, y - sz / 2 + 3, sz, sz);
+      if (p.ground > 0 && !p.bound) {
+        g.fillStyle = dark; g.fillRect(x - sz * 0.8, y - sz * 0.3, sz * 1.6, sz * 0.6);
+        return;
+      }
+      g.fillStyle = dark; g.fillRect(x - sz / 2 - 2, y - sz / 2 - 2, sz + 4, sz + 4);
+      g.fillStyle = p.retreat ? '#ff9a8f' : col; g.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+      if (p === h) { g.strokeStyle = COL.gold; g.lineWidth = 3; g.strokeRect(x - sz / 2 - 5, y - sz / 2 - 5, sz + 10, sz + 10); }
+      g.font = 'bold 10px monospace'; g.fillStyle = '#fff'; g.textAlign = 'center';
+      g.fillText(String(p.num), x, y + 4); g.textAlign = 'start';
+    };
+    w.D.forEach(one); w.A.forEach(one);
+  }
+
+  function drawBall(w, ppm) {
+    const b = w.ball;
+    if (b.state === 'dead') return;
+    const [x, y] = S(b.x, b.y);
+    const lift = b.h * ppm * 0.5;
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x - 4, y + 2, 9, 3);
+    g.fillStyle = '#fff'; g.fillRect(x - 6, y - 4 - lift, 12, 8);
+    g.fillStyle = COL.ball; g.fillRect(x - 4, y - 2 - lift, 8, 4);
+    if (b.state === 'air' && b.air.kind !== 'pass' && b.air.kind !== 'throw') {
+      const [lx, ly] = S(b.air.to.x, b.air.to.y);
+      g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 2; g.beginPath(); g.arc(lx, ly, 10, 0, Math.PI * 2); g.stroke();
+    }
+  }
+
+  function drawPreview(w) {
+    if (!hoverId || !lastOpts) return;
+    const o = lastOpts[hoverId], h = Sim.holder(w);
+    if (!o || !o.ok || !h || !o.to) return;
+    const col = o.kind === 'kick' ? 'rgba(255,255,255,0.9)' : o.kind === 'run' ? 'rgba(95,224,138,0.9)' : 'rgba(255,210,63,0.95)';
+    arrow(h, o.to, col, 3, o.kind === 'kick' ? [4, 6] : [10, 6]);
+    const [x, y] = S(o.to.x, o.to.y);
+    g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 14, 0, Math.PI * 2); g.stroke();
   }
 
   // ---------- full time ----------
   function fullTime() {
-    mode = 'idle';
-    const st = S.stats;
-    const won = S.score.us > S.score.them, drew = S.score.us === S.score.them;
-    $('ftScore').innerHTML = '<span class="u">' + S.teams.us + ' ' + S.score.us + '</span> - <span class="t">' + S.score.them + ' ' + S.teams.them + '</span>';
-    const avg = st.decisions ? st.decisionTime / st.decisions : 0;
-    let verdict = won ? 'WIN! ' : drew ? 'DRAW. ' : 'DEFEAT. ';
-    if (st.timeouts > 2) verdict += 'Too many "use it" calls — you are bleeding possession.';
-    else if (st.turnovers > st.tries * 3 + 4) verdict += 'Too loose. Earn the right to go wide.';
-    else if (st.lineBreaks < 2) verdict += 'Not enough line breaks. Hit them before they reset.';
-    else verdict += 'Smart rugby. The 9 and the 5 ran the show.';
-    $('ftVerdict').textContent = verdict;
+    const st = M.stats, ws = M.w.stats;
+    const won = M.score.us > M.score.them, drew = M.score.us === M.score.them;
+    $('ftScore').innerHTML = '<span class="u">' + M.teams.us + ' ' + M.score.us + '</span> - <span class="t">' + M.score.them + ' ' + M.teams.them + '</span>';
+    let v = won ? 'WIN! ' : drew ? 'DRAW. ' : 'DEFEAT. ';
+    if (st.turnovers > 10) v += 'Too loose — you gave it away ' + st.turnovers + ' times.';
+    else if (ws.lineBreaks < 2) v += 'Not enough line breaks. Find the thin part of the wall.';
+    else v += 'Smart rugby. The 9 and the 5 ran the show.';
+    $('ftVerdict').textContent = v;
     const rows = [
       ['Tries', st.tries], ['Conversions', st.conversions], ['Penalty goals', st.penGoals], ['Drop goals', st.dropGoals],
-      ['Line breaks', st.lineBreaks], ['Phases played', st.phases], ['Longest phase run', st.maxPhases],
-      ['Penalties won', st.pensWon], ['Penalties conceded', st.pensConceded], ['Turnovers lost', st.turnovers],
-      ['Lineouts won', st.lineoutsWon + '/' + (st.lineoutsWon + st.lineoutsLost)], ['"Use it" timeouts', st.timeouts],
-      ['Avg decision time', avg.toFixed(1) + 's'], ['Rival tries', st.oppTries],
+      ['Line breaks', ws.lineBreaks], ['Defenders beaten', ws.tacklesBeaten], ['Rucks', ws.rucks],
+      ['Avg ruck speed', ws.rucks ? (ws.ruckTime / ws.rucks).toFixed(1) + 's' : '-'], ['Longest phase run', st.maxPhases],
+      ['Passes', ws.passes], ['Knock-ons', ws.knockOns], ['Intercepts thrown', ws.intercepts],
+      ['Penalties won', st.pensWon], ['Penalties conceded', st.pensConceded], ['Turnovers', st.turnovers],
+      ['Lineouts won', st.lineoutsWon + '/' + (st.lineoutsWon + st.lineoutsLost)], ['Rival tries', st.oppTries],
     ];
     $('ftStats').innerHTML = rows.map((r) => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('');
-    setTimeout(() => show('ft'), 1200);
+    M = null;
+    show('ft');
   }
-
-  // ---------- input ----------
-  function togglePause() {
-    if (!S || !$('match').classList.contains('active') || mode !== 'decide') return;
-    if (!paused) { paused = true; pausedAt = performance.now(); }
-    else { decStart += performance.now() - pausedAt; paused = false; }
-    $('pausedOverlay').classList.toggle('show', paused);
-  }
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') return togglePause();
-    const n = parseInt(e.key, 10);
-    if (n >= 1 && n <= 5 && S && S.decision && S.decision.options[n - 1]) choose(S.decision.options[n - 1].id);
-  });
-  $('pausedOverlay').onclick = togglePause;
 
   requestAnimationFrame(frame);
-  // test hook
-  window.__game = { get state() { return S; }, get mode() { return mode; }, choose };
+  window.__game = { get M() { return M; }, press, choosePanel, openBook, closeBook, get scale() { return scale; } };
 })();

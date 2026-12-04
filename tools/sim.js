@@ -1,68 +1,92 @@
-// Balance check: plays thousands of matches with simple bots.
-// Usage: node tools/sim.js [matches]
-const E = require('../src/engine.js');
-const N = +process.argv[2] || 2000;
+// Headless balance + stability check. Usage: node tools/sim.js [matches] [bot]
+const Sim = require('../src/sim.js');
+const Match = require('../src/match.js');
+const { PLAYS } = require('../src/plays.js');
+const N = +process.argv[2] || 20;
+const only = process.argv[3];
 
-const bots = {
-  // Picks randomly, at a random speed.
-  random: (s, r) => ({ id: pick(r, s.decision.options).id, t: r() * 4.5 }),
-  // Always the first option, decided instantly.
-  instant: (s) => ({ id: s.decision.options[0].id, t: 0.3 }),
-  // Too slow: always times out.
-  slow: () => ({ id: '__timeout', t: 99 }),
-  // A sensible human: reads the situation.
-  smart: (s, r) => {
-    const d = s.decision, c = d.ctx, ids = d.options.map((o) => o.id);
-    const has = (k) => ids.includes(k);
-    if (d.type === 'breakdown') {
-      if (has('kickdead') && s.score.us > s.score.them) return { id: 'kickdead', t: 0.5 };
-      if (c.x < 22 && has('clear')) return { id: 'clear', t: 1 };
-      if (100 - c.x < 4 && has('pick')) return { id: 'pick', t: 0.6 };
-      if (c.d0 < 0.35 && has('wide') && c.a0 > 0.3) return { id: 'wide', t: 1.4 };
-      if (c.d0 < 0.35 && has('blind')) return { id: 'blind', t: 0.6 };
-      if (c.narrow > 0.6 && has('wide')) return { id: 'wide', t: 2.2 };
-      if (c.narrow > 0.6 && has('cross')) return { id: 'cross', t: 1.5 };
-      if (c.backfield === 0 && has('grubber')) return { id: 'grubber', t: 1 };
-      if (c.x < 40 && has('box')) return { id: 'box', t: 1.5 };
-      return { id: has('pod9') ? 'pod9' : ids[0], t: c.ruck === 'poor' ? 0.6 : 1.5 };
-    }
-    if (d.type === 'penalty') {
-      if (has('goal') && d.options.find((o) => o.id === 'goal').pct > 0.7) return { id: 'goal', t: 2 };
-      if (100 - c.x < 8) return { id: 'tap', t: 0.8 };
-      return { id: has('touch') ? 'touch' : 'tap', t: 2 };
-    }
-    if (d.type === 'lineout') {
-      if (has('quick')) return { id: 'quick', t: 0.8 };
-      const avoid = c.cue;
-      const choice = ['maul', 'front', 'middle', 'back'].find((k) => has(k) && !(k === avoid || (k === 'maul' && avoid === 'middle')));
-      return { id: choice || ids[0], t: 1.5 };
-    }
-    if (d.type === 'kickreturn') {
-      if (has('mark')) return { id: 'mark', t: 0.5 };
-      return { id: c.chase < 0.35 ? 'counter' : 'carry', t: 0.6 };
-    }
-    if (d.type === 'scrum') return { id: 100 - c.x < 6 ? 'eight' : 'strike', t: 2 };
-    if (d.type === 'restart') return { id: 'long', t: 1 };
-    return { id: ids[0], t: 1 };
-  },
-};
 function pick(r, a) { return a[Math.floor(r() * a.length)]; }
 
-for (const [name, bot] of Object.entries(bots)) {
-  let us = 0, them = 0, wins = 0, decisions = 0, tries = 0, breaks = 0, guard = 0;
-  const r = E.makeRng(42);
-  for (let i = 0; i < N; i++) {
-    const s = E.newMatch({ seed: i + 1, timeScale: +(process.env.TS||4) });
-    let steps = 0;
-    while (!s.over && steps++ < 2000) {
-      const { id, t } = bot(s, r);
-      E.resolve(s, id, t);
+const bots = {
+  random(m, r) {
+    const o = Sim.options(m.w);
+    const ids = Object.keys(o).filter((k) => o[k].ok && k !== 'set');
+    if (o.set.ok && r() < 0.15) return { play: pick(r, PLAYS) };
+    return { id: pick(r, ids) };
+  },
+  smart(m, r) {
+    const w = m.w, o = Sim.options(w), h = Sim.holder(w);
+    const k = w.pending.kind;
+    const has = (id) => o[id] && o[id].ok;
+    if (w.clockRed && has('touch') && m.score.us > m.score.them) return { id: 'touch' };
+    if (h.x < 22 && has('touch') && k !== 'break') return { id: 'touch' };
+    if (k === 'ruck' || k === 'set') {
+      if (100 - h.x < 6) return { id: r() < 0.5 ? 'pick_L' : 'pick_R' };
+      if (h.x < 40 && has('box') && r() < 0.6) return { id: 'box' };
+      if (has('set') && r() < 0.35) return { play: pick(r, PLAYS) };
+      const side = w.dir > 0 ? 'R' : 'L';
+      return { id: has('pass' + side + '_pop') && r() < 0.5 ? 'pass' + side + '_pop' : has('pass' + side + '_wide') ? 'pass' + side + '_wide' : 'run' };
     }
-    if (steps >= 2000) guard++;
-    us += s.score.us; them += s.score.them; if (s.score.us > s.score.them) wins++;
-    decisions += s.stats.decisions; tries += s.stats.tries; breaks += s.stats.lineBreaks;
+    if (k === 'break') {
+      const side = w.dir > 0 ? 'R' : 'L';
+      return { id: has('pass' + side + '_pop') && r() < 0.4 ? 'pass' + side + '_pop' : 'run' };
+    }
+    // catch / gather: pass on once if outside man is in space, else run
+    const side = w.dir > 0 ? 'R' : 'L';
+    if (has('grubber') && 100 - h.x < 22 && r() < 0.15) return { id: 'grubber' };
+    if (has('drop') && o.drop.pct > 0.6 && Math.abs(m.score.us - m.score.them) <= 3 && w.clockRed) return { id: 'drop' };
+    if (has('pass' + side + '_pop') && r() < 0.35) return { id: 'pass' + side + '_pop' };
+    if (has('pass' + side + '_wide') && r() < 0.25) return { id: 'pass' + side + '_wide' };
+    return { id: 'run' };
+  },
+};
+function panelPick(m, r, bot) {
+  const P = m.panel;
+  const ok = P.options.filter((o) => o.ok !== false);
+  if (bot === 'random') return pick(r, ok).id;
+  if (P.type === 'penalty') {
+    const g = P.options.find((o) => o.id === 'goal');
+    if (g.ok !== false && g.pct > 0.72) return 'goal';
+    if (100 - P.ctx.x < 10) return 'tap';
+    return 'corner';
   }
-  console.log(name.padEnd(8), 'avg', (us / N).toFixed(1), '-', (them / N).toFixed(1),
-    '| win', ((wins / N) * 100).toFixed(0) + '%', '| decisions/match', (decisions / N).toFixed(1),
-    '| tries', (tries / N).toFixed(2), '| breaks', (breaks / N).toFixed(2), guard ? '| STUCK ' + guard : '');
+  if (P.type === 'lineout') {
+    const cand = ok.filter((o) => !(o.id === P.ctx.cue || (o.id === 'maul' && P.ctx.cue === 'middle')));
+    return (cand.find((o) => o.id === 'maul') || cand.find((o) => o.id === 'quick') || cand[0] || ok[0]).id;
+  }
+  if (P.type === 'scrum') return 'nine';
+  if (P.type === 'restart') return 'long';
+  return ok[0].id;
+}
+
+const dt = 1 / 30;
+for (const [name, bot] of Object.entries(bots)) {
+  if (only && only !== name) continue;
+  let us = 0, them = 0, wins = 0, dec = 0, stuck = 0, breaks = 0, tries = 0, rucks = 0, ruckT = 0, passes = 0, ko = 0, beaten = 0, errors = 0;
+  for (let i = 0; i < N; i++) {
+    const r = Sim.makeRng(1000 + i);
+    const m = Match.create({ seed: i + 1, oppStrength: 0.5, length: 'standard' });
+    let steps = 0, sinceDecision = 0;
+    try {
+      while (!m.over && steps++ < 400000) {
+        m.events.length = 0;
+        if (m.next) { Match.advance(m); continue; }
+        if (m.panel) { Match.choosePanel(m, panelPick(m, r, name)); sinceDecision = 0; continue; }
+        if (m.w.pending) {
+          const c = bot(m, r);
+          if (c.play) Sim.applyPlay(m.w, c.play); else Match.act(m, c.id);
+          sinceDecision = 0;
+        }
+        Match.update(m, dt);
+        sinceDecision += dt;
+        if (sinceDecision > 60) { stuck++; console.log('STUCK', name, i, m.w.mode, m.w.ball.state, m.w.pending, m.w.ruck && { avail: m.w.ruck.available, att: m.w.ruck.att.length }); break; }
+      }
+    } catch (e) { errors++; console.log('ERR', e.stack.split('\n').slice(0, 4).join(' | ')); }
+    us += m.score.us; them += m.score.them; if (m.score.us > m.score.them) wins++;
+    dec += m.stats.decisions; tries += m.stats.tries; breaks += m.w.stats.lineBreaks; rucks += m.w.stats.rucks; ruckT += m.w.stats.ruckTime; passes += m.w.stats.passes; ko += m.w.stats.knockOns; beaten += m.w.stats.tacklesBeaten;
+  }
+  console.log(name.padEnd(7), 'score', (us / N).toFixed(1), '-', (them / N).toFixed(1), '| win', Math.round((wins / N) * 100) + '%',
+    '| decisions', (dec / N).toFixed(0), '| tries', (tries / N).toFixed(2), '| breaks', (breaks / N).toFixed(1),
+    '| rucks', (rucks / N).toFixed(0), 'avg ruck', (ruckT / Math.max(1, rucks)).toFixed(2) + 's', '| passes', (passes / N).toFixed(0),
+    '| knock-ons', (ko / N).toFixed(1), '| beaten', (beaten / N).toFixed(1), stuck ? '| STUCK ' + stuck : '', errors ? '| ERRORS ' + errors : '');
 }

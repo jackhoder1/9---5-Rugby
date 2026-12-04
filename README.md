@@ -1,7 +1,8 @@
 # 9-5 Rugby
 
-A Retro Bowl–style rugby strategy game. Play runs at full pace, then drops into
-slow-mo at every breakdown. You make the call before the ref's "use it" count runs out.
+A Retro Bowl–style rugby strategy game that plays like chess. Play runs live on a full
+pitch. Every time the ball reaches one of your players, the game slows to a crawl and
+you make the call from a fixed bar of buttons.
 
 > **The 9 calls the breakdown. The 5 calls the lineout.**
 
@@ -14,22 +15,37 @@ python3 -m http.server 8000
 # → http://localhost:8000
 ```
 
-Controls: click/tap an option or press **1–5**. **P** pauses.
+Best in landscape. Pick **Thinking time → Chess** on the title screen to freeze the game completely while you decide.
+
+## Controls
+
+| | |
+|---|---|
+| **Q / A** | Pass left — pop / wide |
+| **W** or **Space** | Run |
+| **E / D** | Pass right — pop / wide |
+| **Z / X** | Pick & go left / right (at a ruck) |
+| **C / V** | Kick pass left / right |
+| **G** grubber · **B** box kick · **F** 50-22 · **R** drop goal · **T** kick to touch · **M** mark |
+| **S** | Set play: run a playbook move, or drag players to draw their runs |
+| **P** | Pause |
+
+Faded buttons aren't available right now. Hover a button to preview the pass or kick on the pitch.
 
 ## What's in this build (offense only)
 
-- Breakdowns with 2–5 contextual options: pick & go, pods, shift wide, blindside, box kick, clearance, 50:22, grubber, crossfield, drop goal.
-- **Timing matters.** Defence and your shape both reorganise while you decide. Go quick against a scrambling D, and wait when you're the one out of shape. Run out the 5-second "use it" count and it's a scrum to them.
-- Lineouts called by the 5 (read their jumpers, quick throws that expire, mauls).
-- Scrums, penalties (goal % / corner / quick tap / scrum), free kicks, the mark, kick returns, kick-offs.
-- Opposition possessions are simulated; defence controls come next.
-
-See [DESIGN.md](DESIGN.md) for the laws, the strategy model and the balance numbers.
+- 30-player live simulation. The defence is a connected wall: guards at the ruck, matched numbers each side, fold round the back, two deep, drift or rush line speed. Only the nearest defenders tackle. See [DESIGN.md](DESIGN.md) for the research behind it.
+- Rucks with real support arrival, jackal threats and offside defenders who have to retreat (advantage played).
+- Lineouts called by the 5 (read their jumpers), mauls, scrums, penalties (goal % / corner / tap / scrum), free kicks, the mark, kick returns, 50:22s, grubbers, crossfield kicks, drop goals.
+- Playbook with 6 moves plus your own drawn plays, saved in your browser.
+- Opposition possessions are simulated in one line; defence controls come next.
 
 ## Files
 
 | File | |
 |---|---|
-| `src/engine.js` | All rules and outcomes. Pure JS, no DOM. Runs in Node. |
-| `src/game.js` | Canvas rendering, slow-mo, UI. |
-| `tools/sim.js` | Bot balance simulator: `node tools/sim.js 2000` |
+| `src/sim.js` | Pitch simulation: players, ball, defence and attack AI, tackles, rucks, kicks. Pure JS, runs in Node. |
+| `src/match.js` | Match flow: score, clock, set-piece and penalty calls, simulated opposition. |
+| `src/plays.js` | The playbook. |
+| `src/game.js` | Rendering, slow-mo time control, button bar, set-play editor. |
+| `tools/sim.js` | Headless balance check: `node tools/sim.js 10` |

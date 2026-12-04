@@ -16,16 +16,20 @@
       <p class="tag">The 9 calls the breakdown.<br>The 5 calls the lineout.</p>
       <div class="settings">
         <label>Match <select id="optLength">
-          <option value="4">Quick (~25 calls)</option>
-          <option value="2" selected>Standard (~50 calls)</option>
-          <option value="1">Full 80 (~100 calls)</option>
+          <option value="quick">Quick</option>
+          <option value="standard" selected>Standard</option>
+          <option value="full">Full 80</option>
         </select></label>
         <label>Rivals <select id="optOpp">
           <option value="0.3">Club side</option>
           <option value="0.5" selected>Provincial</option>
           <option value="0.75">Test nation</option>
         </select></label>
-        <label><input type="checkbox" id="optTips" checked> Coach tips</label>
+        <label>Thinking time <select id="optThink">
+          <option value="0">Chess — freeze</option>
+          <option value="0.04" selected>Slow-mo crawl</option>
+          <option value="0.12">Slow-mo</option>
+        </select></label>
         <label><input type="checkbox" id="optSound" checked> Sound</label>
       </div>
       <button class="big" id="btnPlay">KICK OFF</button>
@@ -36,18 +40,18 @@
     <section id="how" class="screen">
       <h2>HOW TO PLAY</h2>
       <div class="howtext">
-        <p>You are the brains of the attack. Play runs at full pace until the ball hits a <b>breakdown</b>, then it drops into <b>slow-mo</b> and you make the call.</p>
-        <p><b>The clock is live.</b> Ref has called <i>"Use it!"</i> — you have 5 seconds. Run out and it is a scrum to them.</p>
-        <p><b>Fast or slow?</b> While you think, BOTH teams reorganise:</p>
+        <p>Play runs live. Every time the ball reaches one of your players — at the base of a ruck, on a catch, in a line break — the game <b>slows to a crawl</b> and you make the call.</p>
+        <p><b>Read the wall.</b> The red defence holds a line: a guard and bodyguard either side of the ruck, the rest spaced across the pitch, one or two deep. Look for where they are thin, who is offside and still retreating, and which side has more of your men than theirs.</p>
+        <p><b>Buttons never move.</b> Faded = not on right now.</p>
         <ul>
-          <li>Defence <b>scrambling</b>? Go fast. Hit the gaps before they reset.</li>
-          <li>Your shape <b>scattered</b>? Shifting wide now = knock-ons and intercepts. Go tight or give your backs a second.</li>
-          <li><b>Poor ruck</b>? Their 7 is on the ball. Every second you wait, the jackal penalty gets more likely.</li>
+          <li><b>PASS LEFT / RIGHT</b> — <i>Pop</i> to the nearest man, or <i>Wide</i> to the man in the most space. Left is up the screen, right is down.</li>
+          <li><b>RUN</b> — carrier picks the best gap in front of him.</li>
+          <li><b>PICK &amp; GO</b> — a forward picks from the ruck and goes round the guard.</li>
+          <li><b>KICK PASS</b> to the wing, <b>GRUBBER</b> through, <b>BOX KICK</b> (9 only), <b>50-22</b> (from your half), <b>DROP GOAL</b>, <b>KICK TO TOUCH</b> (in your 22, or to end the half).</li>
+          <li><b>S — SET PLAY</b> at the base: call a move from the playbook or drag your players to draw their runs.</li>
         </ul>
-        <p><b>Suck them in, then spread it.</b> Pick &amp; go and pods narrow the defence. A narrow defence leaves an overlap out wide — but your forwards tire with every carry.</p>
-        <p><b>Lineouts:</b> the 5 calls it. Watch where their jumpers are stacked and throw away from them. Quick throws vanish after 2 seconds.</p>
-        <p><b>Penalties:</b> kick at goal, kick to the corner for your own lineout, take the scrum, or tap and go. A tap only works if you take it before they get back 10m.</p>
-        <p>Keys: <b>1-5</b> pick an option, <b>P</b> pause.</p>
+        <p><b>Timing still matters a little:</b> quick ball catches defenders offside or out of the line; slow ball lets them fold and set. Sit too long at a ruck and the ref calls "use it".</p>
+        <p>Keys: <b>Q/A</b> pass left pop/wide · <b>W</b> or <b>Space</b> run · <b>E/D</b> pass right pop/wide · <b>Z/X</b> pick &amp; go · <b>C/V</b> kick pass · <b>G</b> grubber · <b>B</b> box · <b>F</b> 50-22 · <b>R</b> drop goal · <b>T</b> touch · <b>M</b> mark · <b>S</b> set play · <b>P</b> pause</p>
       </div>
       <button class="big" id="btnBack">BACK</button>
     </section>
@@ -56,23 +60,67 @@
     <section id="match" class="screen">
       <header id="hud">
         <div class="team us"><span id="usName">NINE-FIVE</span><b id="usScore">0</b></div>
-        <div class="clock"><span id="clock">0'</span><small id="halfLbl">1ST</small></div>
+        <div class="clock"><span id="clock">0'</span><small id="halfLbl">1ST HALF</small></div>
         <div class="team them"><b id="themScore">0</b><span id="themName">RIVALS</span></div>
       </header>
       <div id="stage">
-        <canvas id="cv" width="640" height="360"></canvas>
+        <canvas id="cv" width="1280" height="720"></canvas>
         <div id="flash"></div>
         <div id="feed"></div>
+        <div id="chips"></div>
         <div id="pausedOverlay"><div>PAUSED<br><small>press P or tap to resume</small></div></div>
-      </div>
-      <div id="panel">
-        <div id="decHead">
-          <div id="decTitle"></div>
-          <div id="decWhere"></div>
+
+        <!-- Set-piece / penalty call card -->
+        <div id="callCard" class="card hidden">
+          <div class="cardTitle" id="callTitle"></div>
+          <div class="cardChips" id="callChips"></div>
+          <div class="cardOpts" id="callOpts"></div>
         </div>
-        <div id="timer"><div id="timerFill"></div><span id="timerLbl"></span></div>
-        <div id="read"></div>
-        <div id="opts"></div>
+
+        <!-- Playbook (S) -->
+        <div id="book" class="card hidden">
+          <div class="cardTitle">SET PLAY <span class="dim">— S to close</span></div>
+          <div class="tabs"><button class="tab on" data-tab="plays">PLAYBOOK</button><button class="tab" data-tab="draw">DRAW IT UP</button></div>
+          <div id="tabPlays">
+            <div id="playList"></div>
+            <div class="row"><button class="go" id="btnRunPlay" disabled>RUN PLAY</button></div>
+          </div>
+          <div id="tabDraw" class="hidden">
+            <p class="hint">Drag any blue player on the pitch to draw his run. Runs start the moment the ball leaves the base — then pick your pass or kick as normal.</p>
+            <div class="row">
+              <button class="go" id="btnUseRuns">USE THESE RUNS</button>
+              <button id="btnClearRuns">CLEAR</button>
+              <button id="btnSaveRuns">SAVE TO PLAYBOOK</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="bar">
+        <div class="grp split" data-g="passL">
+          <div class="gl">PASS LEFT ↑</div>
+          <button data-id="passL_pop">POP<kbd>Q</kbd></button><button data-id="passL_wide">WIDE<kbd>A</kbd></button>
+        </div>
+        <div class="grp"><button class="solo big2" data-id="run">RUN<kbd>W</kbd></button></div>
+        <div class="grp split" data-g="passR">
+          <div class="gl">PASS RIGHT ↓</div>
+          <button data-id="passR_pop">POP<kbd>E</kbd></button><button data-id="passR_wide">WIDE<kbd>D</kbd></button>
+        </div>
+        <div class="grp split">
+          <div class="gl">PICK &amp; GO</div>
+          <button data-id="pick_L">LEFT<kbd>Z</kbd></button><button data-id="pick_R">RIGHT<kbd>X</kbd></button>
+        </div>
+        <div class="grp split">
+          <div class="gl">KICK PASS</div>
+          <button data-id="kpass_L">LEFT<kbd>C</kbd></button><button data-id="kpass_R">RIGHT<kbd>V</kbd></button>
+        </div>
+        <div class="grp"><button class="solo" data-id="grubber">GRUBBER<kbd>G</kbd></button></div>
+        <div class="grp"><button class="solo" data-id="box">BOX KICK<kbd>B</kbd></button></div>
+        <div class="grp"><button class="solo" data-id="k5022">50-22<kbd>F</kbd></button></div>
+        <div class="grp"><button class="solo" data-id="drop">DROP GOAL<kbd>R</kbd></button></div>
+        <div class="grp"><button class="solo" data-id="touch">KICK TO TOUCH<kbd>T</kbd></button></div>
+        <div class="grp"><button class="solo" data-id="mark">MARK<kbd>M</kbd></button></div>
+        <div class="grp"><button class="solo setb" data-id="set">SET PLAY<kbd>S</kbd></button></div>
       </div>
     </section>
 
@@ -86,7 +134,9 @@
       <button class="link" id="btnMenu">MENU</button>
     </section>
   </div>
-  <script src="src/engine.js"></script>
+  <script src="src/sim.js"></script>
+  <script src="src/plays.js"></script>
+  <script src="src/match.js"></script>
   <script src="src/game.js"></script>
 </body>
 </html>
