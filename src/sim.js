@@ -292,7 +292,15 @@
     if (pend && (pend.kind === 'ruck' || pend.kind === 'set')) { moveTo(h, h.x, h.y, 0.3); return; }
     const c = w.carrier;
     if (!c || c.id !== h.id) { moveTo(h, h.x + 6, h.y, 0.55); return; }
-    if (c.pick) { moveTo(h, c.px, c.py, 1, true); return; }
+    if (c.pick) {
+      // follow a line of waypoints if given (No. 8 swinging round the scrum), then the final target
+      if (c.pts && c.wp < c.pts.length) {
+        const q = c.pts[c.wp];
+        if (hyp(h.x - q[0], h.y - q[1]) < 1.3) c.wp++;
+        else { moveTo(h, q[0], q[1], 1, true); return; }
+      }
+      moveTo(h, c.px, c.py, 1, true); return;
+    }
     if (c.mode === 'hold' && !(pend && pend.kind === 'break')) {
       const sp = hyp(h.vx, h.vy);
       moveTo(h, h.x + 8, h.y + h.vy * 0.4, clamp(sp / h.maxV, 0.6, 1), true); return;
@@ -1555,7 +1563,7 @@
     const nine = byNum(w.A, 9); place(nine, x - 1, y - d * 2.2); w.halfback = nine.id;
     attackShape(w, x - 1, y, d);
     w.A.forEach((p) => { if (!p.fwd && p !== nine) place(p, Math.min(p.slotX, x - 5.5), p.slotY); });
-    place(byNum(w.D, 9), x + 1, y - d * 2.2);
+    place(byNum(w.D, 9), x + 1, y + d * 2.2); // their 9 tracks the ball on the open side
     byNum(w.D, 9).lock = 'scrum';
     defenceShape(w, x + 5, y, d, { bf: 1 });
     w.D.forEach((p) => { if (!p.lock) place(p, p.slotX, p.slotY); });
@@ -1572,8 +1580,16 @@
         ballPlayed(w);
         eight.ground = 0;
         w.ball.state = 'held'; w.ball.holder = eight.id;
-        // No. 8 picks and attacks the blind (short) side
-        w.carrier = { id: eight.id, mode: 'run', pick: true, px: sp.x + 10, py: clamp(sp.y - w.dir * 5, 3, 67), startX: eight.x };
+        // No. 8 picks and swings round the blind side of the scrum: out wide behind his
+        // own flanker first, then turns upfield — never straight through the packs
+        const bs = -w.dir;
+        w.carrier = {
+          id: eight.id, mode: 'run', pick: true, startX: eight.x,
+          pts: [[sp.x - 2.4, clamp(sp.y + bs * 3.0, 3, 67)], [sp.x + 0.8, clamp(sp.y + bs * 4.2, 3, 67)]], wp: 0,
+          px: sp.x + 12, py: clamp(sp.y + bs * 5.0, 3, 67),
+        };
+        // their pack is still bound for a moment as he breaks off the base
+        w.D.forEach((p) => { if (p.fwd) p.ground = Math.max(p.ground, 0.55); });
       } };
       return;
     }

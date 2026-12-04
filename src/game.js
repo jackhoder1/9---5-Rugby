@@ -356,12 +356,33 @@
     if (KEYS[k]) { e.preventDefault(); press(KEYS[k]); }
   });
 
+  // ---------- fit the pitch to the window (no scrolling, whatever the browser) ----------
+  let lastFit = '';
+  function fitCanvas() {
+    const match = $('match');
+    if (!match.classList.contains('active')) return;
+    const vis = (id) => { const e = $(id); return e && !e.classList.contains('hidden') ? e.getBoundingClientRect().height : 0; };
+    const cs = getComputedStyle(match);
+    const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    const availH = Math.max(120, window.innerHeight - pad - vis('hud') - vis('book') - vis('bar') - vis('dbar') - 2);
+    const availW = $('stage').clientWidth || window.innerWidth;
+    const h = Math.floor(Math.min(availH, availW * 9 / 16));
+    const key = h + 'x' + availW + 'x' + availH;
+    if (key === lastFit) return;
+    lastFit = key;
+    $('stage').style.height = availH + 'px';
+    cv.style.height = h + 'px';
+    cv.style.width = Math.floor(h * 16 / 9) + 'px';
+  }
+  window.addEventListener('resize', () => { lastFit = ''; fitCanvas(); });
+
   // ---------- main loop ----------
   let lastT = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
     const rdt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
     if (!M || !$('match').classList.contains('active')) return;
+    fitCanvas();
     pumpEvents(now);
     if (!paused) {
       const w = M.w;

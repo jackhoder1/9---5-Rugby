@@ -12,7 +12,7 @@
   --font: 'Press Start 2P', ui-monospace, 'Courier New', monospace;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--font); -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow-x: hidden; background: var(--bg); color: var(--ink); font-family: var(--font); -webkit-tap-highlight-color: transparent; }
 body { overscroll-behavior: none; }
 #app { max-width: 1280px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; }
 .screen { display: none; flex: 1; flex-direction: column; align-items: center; padding: 16px; }
@@ -55,8 +55,8 @@ button { font-family: var(--font); cursor: pointer; }
 .clock.red #clock { color: var(--bad); animation: blink 0.8s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0.3; } }
 
-#stage { position: relative; background: #000; line-height: 0; flex: 1 1 auto; min-height: 120px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-#cv { display: block; touch-action: none; width: auto; height: auto; max-width: 100%; max-height: 100%; }
+#stage { position: relative; background: #000; line-height: 0; flex: 0 0 auto; min-height: 120px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+#cv { display: block; touch-action: none; max-width: 100%; }
 #flash { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; font-size: clamp(22px, 6vw, 56px); line-height: 1.2; color: var(--gold); text-shadow: 4px 4px 0 #000; opacity: 0; text-align: center; }
 #flash.show { animation: pop 1.3s ease-out forwards; }
 #flash.bad { color: var(--bad); }
