@@ -247,9 +247,12 @@
     const side = (s, n, W) => {
       const far = Math.max(3, W - 5);
       const first = opts.sp ? Math.min(5, far) : 1.5;
+      // set piece: mark THEIR backs man for man, on the inside shoulder (sorted from the scrum outwards)
+      const marks = opts.sp ? w.A.filter((a) => !a.fwd && !a.lock && a.id !== w.halfback && (a.y - ry) * s > 0.5).map((a) => (a.y - ry) * s).sort((a, b) => a - b) : [];
       for (let k = 0; k < n; k++) {
         let off = n === 1 ? first : first + (far - first) * Math.pow(k / (n - 1), opts.sp ? 1.0 : 1.35);
-        off = Math.min(off, 1.5 + k * 11);
+        if (k < marks.length) off = Math.max(1.5, marks[k] - 1);
+        else off = Math.min(off, 1.5 + k * 11);
         slots.push({ x: Lx + 0.4 + (w.opp.sys === 'drift' ? 0.12 * k : 0), y: clamp(ry + s * off, 1, 69), k, s });
       }
     };
@@ -675,7 +678,21 @@
       const c = w.players[R.carrier]; c.ground = 0.7;
     }
     if (w.sp) {
-      w.players.forEach((p) => { if (p.lock) { p.lock = null; p.ground = 0.3; } });
+      const scrum = w.sp.type === 'scrum', sp = w.sp;
+      w.players.forEach((p) => {
+        if (!p.lock) return;
+        p.lock = null;
+        // at a scrum the defending 9 and back row break off the instant it's out; front five a beat later
+        p.ground = scrum && p.team === 'D' && (p.num === 9 || p.num >= 6) ? 0 : 0.3;
+      });
+      if (scrum) {
+        // the defending blind-side flanker and 9 cover the short side; the 15 shades towards it if it's loaded
+        const bs = -w.dir, D9 = byNum(w.D, 9), fl = w.D.filter((q) => q.num === 6 || q.num === 7).sort((a, c) => (c.y - a.y) * bs - 0)[0];
+        const blindA = w.A.filter((q) => !q.fwd && (q.y - sp.y) * bs > 3).length;
+        if (fl) { fl.slotX = sp.x + 3; fl.slotY = clamp(sp.y + bs * 5, 2, 68); fl.role = 'line'; }
+        if (D9) { D9.slotX = sp.x + 2; D9.slotY = clamp(sp.y + bs * 2.5, 2, 68); D9.role = 'line'; }
+        if (blindA >= 2) { const fb = byNum(w.D, 15); if (fb && fb.role === 'bf') fb.slotY = clamp(lerp(fb.slotY, sp.y + bs * 12, 0.6), 4, 66); }
+      }
       w.sp = null;
     }
     w.mode = 'play';
@@ -773,7 +790,7 @@
     if (!atBase && 100 - h.x > 4) o.chip = { ok: true, kind: 'kick', to: chipSpot(w, h) };
     o.kick = { ok: true, kind: 'kick', to: longSpot(w, h) };
     if (atBase && h.id === w.halfback) o.box = { ok: true, kind: 'kick', to: boxSpot(w, h) };
-    if (h.x < 50 && kicker) o.k5022 = { ok: true, kind: 'kick', to: spot5022(w, h) };
+    if (h.x < 50 && kicker) o.k5022 = { ok: can5022(w, h), kind: 'kick', to: spot5022(w, h) };
     o.touch = { ok: true, kind: 'kick', to: w.clockRed || h.x < 22 ? touchSpot(w, h) : bounceTouchSpot(w, h), end: w.clockRed };
     if (atBase) o.set = { ok: true };
     return o;
@@ -783,11 +800,16 @@
     const y = clamp(h.y - d * 9, 6, 64);
     return { x: Math.min(h.x + 33, 104), y };
   }
+  // 50:22: kicked from your own half, down the NEAR touchline, to bounce inside their 22 and roll out
   function spot5022(w, h) {
-    const near = h.y < 35 ? 0 : 70;
-    const far = 70 - near;
-    const tY = Math.abs(h.y - far) < 45 ? far : near;
-    return { x: Math.min(h.x + 50, 90), y: tY === 0 ? 5 : 65 };
+    const tY = h.y < 35 ? 5 : 65;
+    return { x: 84, y: tY };
+  }
+  function can5022(w, h) {
+    if (h.x >= 50 || h.fwd || (h.kick || 0) < 0.55) return false;
+    for (const d of w.D) if (d.ground <= 0 && hyp(d.x - h.x, d.y - h.y) < 4) return false; // no time to set up a 50m kick
+    const sp = spot5022(w, h);
+    return hyp(sp.x - h.x, sp.y - h.y) <= kickRange(w, h);
   }
   function longSpot(w, h) {
     const dist = Math.round(kickRange(w, h) * 0.78);
@@ -885,7 +907,7 @@
         break;
       }
       case 'box': kick(w, h, 'box', boxSpot(w, h), 3.4, 20, null); break;
-      case 'k5022': { const sp = spot5022(w, h); sp.x += (w.rng() - 0.5) * 8; sp.y += (sp.y < 35 ? 1 : -1) * (w.rng() * 4 - 1.5); kick(w, h, '5022', sp, 2.3, 13, null); break; } // a 50m kick to land a few metres from touch: hard to land exactly
+      case 'k5022': { const sp = spot5022(w, h); sp.x += (w.rng() - 0.5) * 8; sp.y += (sp.y < 35 ? 1 : -1) * (w.rng() * 4 - 1.5); kick(w, h, '5022', sp, 1.2 + hyp(sp.x - h.x, sp.y - h.y) / 38, 13, null); break; } // a 50m kick to land a few metres from touch: hard to land exactly
       case 'drop': dropGoal(w, h); break;
       case 'touch':
         if (w.clockRed || h.x < 22) kick(w, h, 'touch', touchSpot(w, h), 2.2, 13, null);
@@ -1142,7 +1164,7 @@
       b.vx = 4 + r() * 3; b.vy = tY * (6 + r() * 3);
       b.lastKick = { by: 'A', x: a.kickerX, kind: a.kind, bounced: true };
       b.looseT = w.t; b.ignore = -1;
-      b.hopSaid = false; if (r() < 0.5) bounce(w, b, true); // half the time it runs true; otherwise the oval ball decides
+      b.hopSaid = false; if (r() < 0.6) bounce(w, b, true); // it runs true 40% of the time; otherwise the oval ball decides
       return;
     }
     // contestable kicks: box / kick pass
