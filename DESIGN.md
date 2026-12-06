@@ -131,6 +131,22 @@ Where they count:
 
 **Attacking depth.** In open play the support line holds a staggered depth behind the ball: backs 3.5m, plus up to 4m more the further out they are; forwards flatter. When the ball is going forward (a carrier running or a pass in flight) the line runs with it at pace and never gets level with or in front of the ball. When ruck ball is available, the backs start their run from their deep slots before the pass. Passes are led only as far as the receiver can actually get in the ball's flight time. The same rules apply to both teams.
 
+**Their defence learns you.** Every call you make is filed as a habit: your wide game, blind-side play, pick-and-go and pods, chips and grubbers, 50:22s, set plays. Calls in a possession that ends in a line break count extra, and a try counts double. How well they've read a habit grows with how often you use it, how often it works, how long the match has gone, and how good the rivals are. Once they've read one, the feed says so ("THEY'VE READ YOUR BLIND-SIDE PLAY…") and they counter it:
+- their nearest man shoots up on that kind of pass;
+- an extra man, then two, covers the short side;
+- they switch to Up & in against your wide game, or Rush & fold against your pods;
+- they keep two men back against kicks in behind, and a wing drops into the corner against 50:22s.
+
+So mix it up. In testing, the scrum blind-side move went from about 31% tries in the first half to about 14% in the second.
+
+**Set-piece defence.** Backs mark backs man for man on the inside shoulder (a bug used to leave the blind wing unmarked). At a scrum their 9 and back row break off the instant the ball is out, and the 9 and blind-side flanker cover the short side for the first few seconds. A defender marking the receiver never drifts past him, tacklers come from the inside shoulder, and the touchline is an extra defender: a tackler on the inside of a man within 7m of touch gets up to +16%, and inside 3m sometimes bundles him out. On a line break both back men and anyone within 30m across take chasing angles at the carrier.
+
+**Intercepts.** Tap **Space** while their pass is in the air: the defender who can get to the ball's flight soonest goes for it. About 15% of attempts are picked off; a miss leaves him out of your line.
+
+**Stamina.** Each player has his own stamina. His own running drains it (sprinting far more than jogging), plus a share of the team's effort (pushing up, shifting, intensity, rucks). Tacklers and counter-rucking forwards pay extra. A tired player is slower (down to 88% speed) and misses more tackles (up to −12%). Players under 70% show a small bar beneath them, yours and theirs, so you can see who to run at. The GAS bar is your team's average.
+
+**50:22** needs a back with a real boot (kicking skill of 0.55 or more), in his own half, with no defender within 4m. It goes down the near touchline to land inside their 22, and is only available when that's within his range (the 10 from about his own 31m line, the 9 from about 36m). Tried at every chance, it comes off about 23% of the time.
+
 **Formations.** You pick one for each side of the ball; it stays until you change it (**N** / Shift+N, or click the FORMATION chip) and is remembered between matches. It takes effect at the next breakdown.
 
 | Attack | Shape | Strength | Weakness |

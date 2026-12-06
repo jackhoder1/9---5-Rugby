@@ -77,7 +77,12 @@
   };
   const DEF_FORMS = ['drift', 'rush', 'hybrid', 'umbrella', 'jam'];
   const AGGR_SPEED = { passive: 0.65, balanced: 1, aggressive: 1.3 };
-  const sysOf = (w) => DEF_SYSTEMS[w.userDefending ? w.dcall.sys : w.opp.sys] || DEF_SYSTEMS.drift;
+  const sysOf = (w) => {
+    if (w.userDefending) return DEF_SYSTEMS[w.dcall.sys] || DEF_SYSTEMS.drift;
+    // once they've read you, they change system to kill it
+    const sys = threat(w, 'wide') >= 0.6 ? 'jam' : threat(w, 'close') >= 0.6 ? 'hybrid' : w.opp.sys;
+    return DEF_SYSTEMS[sys] || DEF_SYSTEMS.drift;
+  };
   // Attacking formations (forward shapes), named the way coaches do: groups of forwards across the field.
   const ATK_FORMS = {
     '1331': { name: '1-3-3-1', info: 'A pod of three either side of the ruck, a forward on each edge. Balanced: carries both sides, width with the backs.' },
@@ -220,6 +225,7 @@
     let bf = ax < 50 ? 2 : ax < 82 ? 1 : 0;
     if (opts.bf != null) bf = opts.bf;
     if (w.userDefending && w.dcall.bf) bf = w.dcall.bf;
+    if (!w.userDefending && ((threat(w, 'kickin') >= 0.5 && ax < 85) || (threat(w, 'k5022') >= 0.5 && ax < 52))) bf = Math.max(bf, 2); // they keep men back
     const openTouch = d > 0 ? 70 : 0, shortTouch = d > 0 ? 0 : 70;
     const openW = Math.abs(openTouch - ry), shortW = Math.abs(ry - shortTouch);
     // backfield: full-back, then the wing on the attack's blind side
@@ -230,7 +236,7 @@
     bfPlayers.forEach((p, i) => {
       p.role = 'bf';
       p.slotX = Math.min(Lx + deep - i * 5, 108);
-      p.slotY = i === 0 ? 35 + (ry - 35) * 0.3 : shortW > 12 ? ry - d * Math.min(shortW - 6, 14) : ry + d * Math.min(openW * 0.7, 26);
+      p.slotY = i === 1 && !w.userDefending && threat(w, 'k5022') >= 0.5 && ax < 52 ? (ry < 35 ? 7 : 63) : i === 0 ? 35 + (ry - 35) * 0.3 : shortW > 12 ? ry - d * Math.min(shortW - 6, 14) : ry + d * Math.min(openW * 0.7, 26);
     });
     const front = avail.filter((p) => !bfPlayers.includes(p));
     // count attackers each side
@@ -241,6 +247,7 @@
     nBlind = clamp(nBlind, shortW > 7 ? 2 : 1, Math.max(1, nF - 3));
     // set piece: the packs guard the scrum/lineout, so the backs match their backs man for man
     if (opts.sp) nBlind = clamp(aBlind, shortW > 7 ? 1 : 0, Math.max(0, nF - 3));
+    if (!w.userDefending) { const tb = threat(w, 'blind'); if (tb >= 0.5) nBlind = clamp(nBlind + (tb >= 0.8 ? 2 : 1), 1, Math.max(1, nF - 3)); } // extra men on the short side
     if (w.userDefending && w.dcall.shift) nBlind = clamp(nBlind + (w.dcall.shift === d ? -2 : 2), 1, Math.max(1, nF - 3));
     const nOpen = nF - nBlind;
     const slots = [];
@@ -266,6 +273,17 @@
       p.slotX = s.x; p.slotY = s.y; p.slotK = s.k; p.slotS = s.s;
       p.shooter = false;
     });
+    // just after a scrum: their 9 and the blind-side flanker take the short side, the 15 shades over if it's loaded
+    const SC = w.spCover;
+    if (SC && w.t < SC.until) {
+      const bs = SC.bs, wB = Math.abs((bs > 0 ? 70 : 0) - SC.y);
+      const D9 = byNum(w.D, 9), fl = w.D.filter((q) => (q.num === 6 || q.num === 7) && !q.bound).sort((a, c) => (c.y - a.y) * bs - (a.y - c.y) * 0)[0];
+      if (D9 && !D9.bound) { D9.role = 'line'; D9.slotX = SC.x + 2; D9.slotY = clamp(SC.y + bs * Math.min(7, wB - 3), 2, 68); D9.slotK = 1; D9.slotS = bs; }
+      if (fl) { fl.role = 'line'; fl.slotX = SC.x + 2.5; fl.slotY = clamp(SC.y + bs * 3, 2, 68); fl.slotK = 0; fl.slotS = bs; }
+      const blindA = w.A.filter((q) => !q.fwd && (q.y - SC.y) * bs > 3).length;
+      const fb = byNum(w.D, 15);
+      if (blindA >= 2 && fb && fb.role === 'bf') fb.slotY = clamp(lerp(fb.slotY, SC.y + bs * 14, 0.6), 4, 66);
+    }
     w.Lx = Lx; w.refY = ry; w.dir = d;
   }
 
@@ -279,7 +297,7 @@
       let maxV = p.spd * (p.team === 'A' && p.fwd ? 1 - w.fatigue * 0.2 : 1);
       // a tired defence is a slow defence; INTENSITY (hold Space on defence) buys speed with gas
       if (p.chipSlow && w.t < p.chipSlow) maxV *= 0.88; // chipper has to get round the man he kicked over
-      if (p.team === 'D') { maxV *= 0.88 + 0.12 * defGas(w) / 100; if (w.intense && w.userDefending) maxV *= 1.14; }
+      if (p.team === 'D') { maxV *= 0.88 + 0.12 * (p.stam != null ? p.stam : 100) / 100; if (w.intense && w.userDefending) maxV *= 1.14; } // his own legs
       const want = d > 0.05 ? (p.through ? maxV : Math.min(maxV, d * 2.5)) : 0;
       const dvx = (d > 0.05 ? (dx / d) * want : 0) - p.vx, dvy = (d > 0.05 ? (dy / d) * want : 0) - p.vy;
       const dv = hyp(dvx, dvy), acc = (p.acc || 7) * dt;
@@ -486,9 +504,16 @@
       kickChasers = w.D.filter((p) => free(p)).sort((a, b) => hyp(a.x - L.x, a.y - L.y) - hyp(b.x - L.x, b.y - L.y)).slice(0, short ? 3 : 2);
     }
     let bfIdx = 0;
+    const IC = w.icept;
+    if (IC && (w.ball.state !== 'air' || w.ball.air !== IC.air)) { // the pass has landed: if he missed, he's out of the line
+      const p = w.players[IC.id];
+      if (p && w.ball.holder !== p.id && p.team === 'D') { p.ground = Math.max(p.ground, 0.5); say(w, '#' + p.num + ' misses it — he\'s out of the line!', 'bad'); }
+      w.icept = null;
+    }
     for (const p of w.D) {
       if (p.bound || p.lock) continue;
       if (p.ground > 0) continue;
+      if (w.icept && p.id === w.icept.id) { const a = w.icept.air; moveTo(p, lerp(a.from.x, a.to.x, w.icept.u), lerp(a.from.y, a.to.y, w.icept.u), 1.08, true); continue; }
       if (p.role === 'toRuck' && w.ruck) { moveTo(p, w.ruck.x + 0.6, w.ruck.y, 1); continue; }
       // one-time calls
       if (p.shoot && p.shoot.until > w.t) {
@@ -514,7 +539,10 @@
       }
       if (tacklers.includes(p)) {
         const ip = intercept(p, h);
-        moveTo(p, ip[0], ip[1], U > 0 ? (w.intense ? 1.12 : 1.06) : U < 0 ? 0.95 : 1, true); continue;
+        // come from the INSIDE shoulder: don't chase his drift outwards, show him the touchline
+        const inY = h.y + Math.sign(35 - h.y) * 0.8;
+        const ty = Math.abs(ip[1] - h.y) > 1.5 ? lerp(ip[1], inY, 0.6) : ip[1];
+        moveTo(p, ip[0], ty, U > 0 ? (w.intense ? 1.12 : 1.06) : U < 0 ? 0.95 : 1, true); continue;
       }
       if (inRuck) {
         // hold the wall at the offside line; fold round the back, never through
@@ -528,7 +556,7 @@
         continue;
       }
       if (p.role === 'bf') {
-        if (breached && h && bfIdx === 0) { const ip = intercept(p, h); moveTo(p, ip[0], ip[1], 1, true); bfIdx++; continue; }
+        if (breached && h && bfIdx <= 1) { const ip = intercept(p, h); moveTo(p, ip[0], ip[1], 1, true); bfIdx++; continue; } // both back men cover
         bfIdx++;
         const depth = f.x < 50 ? 18 : f.x < 78 ? 13 : 7;
         moveTo(p, Math.max(f.x + depth, p.slotX - 2), lerp(p.slotY, f.y, 0.35), 0.7);
@@ -536,8 +564,9 @@
       }
       // line defender in open play
       if (h && h.team === 'A' && h.x > p.x + 0.6) {
-        if (Math.abs(h.y - p.y) < 10) { const ip = intercept(p, h); moveTo(p, ip[0], ip[1], 1, true); }
-        else moveTo(p, h.x + 4, p.y + (h.y - p.y) * 0.25, 0.9); // scramble back behind the ball
+        // cover defence: anyone who can still get there takes a chasing angle at him (towards the corner, not his back)
+        if (Math.abs(h.y - p.y) < (breached ? 30 : 10)) { const ip = intercept(p, h); moveTo(p, ip[0], ip[1], 1, true); }
+        else moveTo(p, h.x + 4, p.y + (h.y - p.y) * 0.4, 0.95); // scramble back behind the ball
         continue;
       }
       // drift: slide with the ball, but the touchline is an extra defender — never past it
@@ -548,16 +577,20 @@
       if (sys.innerRush && p.slotK <= 1) lx -= sys.innerRush;
       if (p.shooter) lx -= 4.5;
       // man in my channel: sit on his inside shoulder
-      let man = null, md = 5;
+      // (look near where I am as well as where the drift says: the drift must never carry me past my own man)
+      let man = null, md = 5.5;
       for (const a of w.A) {
         if (a.ground > 0 || a.bound) continue;
-        const dd = Math.abs(a.y - sy);
+        const dd = Math.min(Math.abs(a.y - sy), Math.abs(a.y - p.y));
         if (dd < md && a.x < p.x + 3) { md = dd; man = a; }
       }
       let tx = lx, ty = sy;
       if (man) {
-        const inside = sgn(f.y - man.y) * (sys.inside + (sys.jamIn && p.slotK >= 3 ? sys.jamIn : 0));
-        ty = clamp(lerp(sy, man.y + inside, 0.6), 2, 68);
+        const hasIt = (h && h.id === man.id) || (w.ball.state === 'air' && w.ball.air.kind === 'pass' && w.ball.air.target === man.id);
+        // inside = back towards where the ball came from (the ruck side), not towards the ball when it's his
+        const inSgn = hasIt ? sgn(w.refY - man.y) || sgn(35 - man.y) : sgn(f.y - man.y);
+        const inside = inSgn * (sys.inside + (sys.jamIn && p.slotK >= 3 ? sys.jamIn : 0));
+        ty = clamp(lerp(sy, man.y + inside, hasIt ? 0.9 : 0.6), 2, 68);
         tx = Math.max(lx, man.x + 1.4);
       }
       moveTo(p, tx, ty, lineSpd);
@@ -687,11 +720,7 @@
       });
       if (scrum) {
         // the defending blind-side flanker and 9 cover the short side; the 15 shades towards it if it's loaded
-        const bs = -w.dir, D9 = byNum(w.D, 9), fl = w.D.filter((q) => q.num === 6 || q.num === 7).sort((a, c) => (c.y - a.y) * bs - 0)[0];
-        const blindA = w.A.filter((q) => !q.fwd && (q.y - sp.y) * bs > 3).length;
-        if (fl) { fl.slotX = sp.x + 3; fl.slotY = clamp(sp.y + bs * 5, 2, 68); fl.role = 'line'; }
-        if (D9) { D9.slotX = sp.x + 2; D9.slotY = clamp(sp.y + bs * 2.5, 2, 68); D9.role = 'line'; }
-        if (blindA >= 2) { const fb = byNum(w.D, 15); if (fb && fb.role === 'bf') fb.slotY = clamp(lerp(fb.slotY, sp.y + bs * 12, 0.6), 4, 66); }
+        w.spCover = { x: sp.x, y: sp.y, bs: -w.dir, until: w.t + 3.5 }; // defenceShape gives the short side its cover
       }
       w.sp = null;
     }
@@ -845,6 +874,50 @@
   }
   function kickRange(w, h) { return Math.round(22 + 34 * (h.kick != null ? h.kick : 0.8)); }
 
+  // ---------- their defence learns you ----------
+  // Every call you make is filed by habit; calls in a possession that ends in a line break or a try count
+  // extra. As the match goes on (faster for better rivals) they read your favourite and adjust to kill it.
+  const HABITS = {
+    wide: ['your wide game', 'their edge is shooting up on the wide pass'],
+    blind: ['your blind-side play', 'an extra man is covering the short side'],
+    close: ['your pick-and-go and pods', 'their inside defenders are rushing'],
+    kickin: ['your chips and grubbers', 'two men are staying back'],
+    k5022: ['your 50:22s', 'a wing is dropping into the corner'],
+    play: ['your set plays', 'they are jumping the first pass'],
+  };
+  function learnInit(w) { if (!w.learn) w.learn = { use: {}, hit: {}, poss: [], told: {}, n: 0 }; return w.learn; }
+  function habitOf(w, id, h, atBase) {
+    if (id === 'k5022') return 'k5022';
+    if (id === 'chip' || id === 'grubber') return 'kickin';
+    if (/_wide$/.test(id)) return 'wide';
+    if (atBase && /^(pass[LR]_|pick_)/.test(id)) {
+      const side = id.includes('L') ? -1 : 1, short = h.y < 35 ? -1 : 1;
+      if (side === short && Math.min(h.y, 70 - h.y) < 25) return 'blind';
+      if (/_pop$|^pick_/.test(id)) return 'close';
+    }
+    return null;
+  }
+  function noteHabit(w, k) {
+    if (w.userDefending) return;
+    const L = learnInit(w);
+    L.n++; // every call you make is more for them to read
+    if (!k) return;
+    L.use[k] = (L.use[k] || 0) + 1;
+    if (!L.poss.includes(k)) L.poss.push(k);
+  }
+  function creditHabits(w, amount) { // a line break or try: whatever you did this possession worked
+    if (w.userDefending) return;
+    const L = learnInit(w);
+    for (const k of L.poss) L.hit[k] = (L.hit[k] || 0) + amount;
+  }
+  // how well they've read a habit: 0..1
+  function threat(w, k) {
+    const L = w.learn; if (!L) return 0;
+    const exp = clamp(L.n / 120, 0.25, 1) * clamp(0.6 + 0.5 * (w.opp.tackle - 0.7) / 0.2, 0.5, 1.1); // the longer the match (and the better the rivals), the sharper the read
+    const t = clamp(((L.use[k] || 0) * 0.06 + (L.hit[k] || 0) * 0.45) * exp, 0, 1);
+    if (t >= 0.5 && !L.told[k]) { L.told[k] = true; say(w, 'THEY\'VE READ ' + HABITS[k][0].toUpperCase() + ' — ' + HABITS[k][1] + '. Mix it up.', 'bad'); }
+    return t;
+  }
   function act(w, id, aim) {
     const o = options(w)[id];
     if (!o || !o.ok || id === 'set') return false;
@@ -852,6 +925,7 @@
     const atBase = !!w.pending && (w.pending.kind === 'ruck' || w.pending.kind === 'set');
     const ruck = w.ruck;
     w.queued = null;
+    if (!w.userDefending) { w.lastHabit = habitOf(w, id, h, atBase); noteHabit(w, w.lastHabit); }
     if (atBase) ballPlayed(w);
     w.pending = null;
     switch (id) {
@@ -919,6 +993,15 @@
 
   function doPass(w, h, t, type, scripted) {
     if (!t) return;
+    // they've read your wide game / your set plays: the nearest man shoots up on the pass
+    if (!w.userDefending) {
+      const hb = scripted ? 'play' : type === 'wide' ? 'wide' : w.lastHabit;
+      const th = hb && hb !== 'k5022' && hb !== 'kickin' ? threat(w, hb) * (hb === 'play' ? 0.8 : 1) : 0;
+      if (th >= 0.3 && w.rng() < th * 0.7) {
+        const sh = w.D.filter((d) => free(d) && d.role !== 'bf' && d.x > t.x - 1).sort((a, c) => hyp(a.x - t.x, a.y - t.y) - hyp(c.x - t.x, c.y - t.y))[0];
+        if (sh && hyp(sh.x - t.x, sh.y - t.y) < 12) { sh.shoot = { target: t.id, until: w.t + 1.6, good: true, at: w.t }; sh.shooter = true; say(w, 'Their #' + sh.num + ' reads it and shoots up!', 'bad'); }
+      }
+    }
     const dd = hyp(t.x - h.x, t.y - h.y);
     const spd = type === 'wide' ? 17 : type === 'mid' ? 15 : 13;
     const dur = dd / spd + 0.12;
@@ -1042,9 +1125,11 @@
         // interception: a defender gets a hand on it
         for (const d of w.D) {
           if (!free(d) || a.checked.has(d.id)) continue;
-          if (hyp(d.x - b.x, d.y - b.y) < (d.shooter ? 1.4 : 0.9) && u > 0.15 && u < 0.9) {
+          const called = w.icept && w.icept.id === d.id && w.icept.air === a;
+          if (hyp(d.x - b.x, d.y - b.y) < (called ? 1.8 : d.shooter ? 1.4 : 0.9) && u > 0.15 && u < 0.92) {
             a.checked.add(d.id);
-            if (r() < (d.shooter ? (a.type === 'wide' ? 0.45 : a.type === 'mid' ? 0.3 : 0.16) : a.type === 'wide' ? 0.2 : a.type === 'mid' ? 0.12 : 0.06) * (0.5 + 0.6 * (d.hands || 0.7))) { // real Tests: under one a match
+            const pI = called ? (a.type === 'wide' ? 0.6 : a.type === 'mid' ? 0.45 : 0.3) : d.shooter ? (a.type === 'wide' ? 0.45 : a.type === 'mid' ? 0.3 : 0.16) : a.type === 'wide' ? 0.2 : a.type === 'mid' ? 0.12 : 0.06;
+            if (r() < pI * (0.5 + 0.6 * (d.hands || 0.7))) { // real Tests: under one a match
               w.stats.intercepts++;
               if (w.userDefending) w.stats.dIntercepts++;
               say(w, 'INTERCEPTED!', 'bad');
@@ -1240,7 +1325,7 @@
       for (const d of w.D) if ((d.role === 'line' || d.role === 'guard') && Math.abs(d.y - h.y) < 15) { lx += d.x; ln++; }
       const past = ln ? h.x > lx / ln + 2 : true;
       if (inFront === 0 && past && h.x - (c.startX || h.x) > 4) {
-        c.broke = true; w.stats.lineBreaks++;
+        c.broke = true; w.stats.lineBreaks++; creditHabits(w, 1);
         say(w, 'LINE BREAK by #' + h.num + '!', 'good');
       }
     }
@@ -1285,8 +1370,14 @@
       + ({ passive: 0.03, balanced: 0, aggressive: -0.04 }[w.dcall.aggr] || 0)
       + (tk.shoot && tk.shoot.target === h.id && tk.shoot.good ? 0.12 : 0);
     p += matchup(h, tk, hv, chasing, helpers);
-    p -= (1 - defGas(w) / 100) * 0.1; // tired legs miss tackles
-    spendGas(w, 0.6);
+    // the touchline is an extra defender: a tackler on the INSIDE shoulder of a man near touch squeezes him out
+    const toTouch = Math.min(h.y, 70 - h.y), inside = (35 - h.y) * (tk.y - h.y) > 0 || Math.abs(tk.y - h.y) < 0.6;
+    if (toTouch < 7 && inside && !chasing) {
+      p += 0.16 * (1 - toTouch / 7);
+      if (toTouch < 3 && r() < 0.25) { tk.ground = 0.4; say(w, 'Bundled into touch by #' + tk.num + '!', h.team === 'A' && !w.userDefending ? 'bad' : 'good'); return stopPlay(w, { type: 'touch_them', x: h.x, y: h.y < 35 ? 0 : 70 }); }
+    }
+    p -= (1 - (tk.stam != null ? tk.stam : 100) / 100) * 0.12; // a tired tackler misses
+    spendGas(w, 0.4); tk.stam = clamp((tk.stam || 100) - 3, 0, 100); // the tackler pays most
     if (r() < clamp(p, 0.3, 0.96)) {
       if (w.userDefending) w.stats.dTackles++;
       const closing = (tk.vx * (h.x - tk.x) + tk.vy * (h.y - tk.y)) / Math.max(0.3, hyp(h.x - tk.x, h.y - tk.y));
@@ -1418,6 +1509,7 @@
   // Apply a playbook play at the base: runner lines + an automatic pass sequence.
   function applyPlay(w, play) {
     if (!w.pending || !(w.pending.kind === 'ruck' || w.pending.kind === 'set')) return false;
+    if (!w.userDefending) noteHabit(w, 'play');
     const h = holder(w);
     const rx = h.x + 1, ry = h.y, d = w.dir;
     const runs = {};
@@ -1496,6 +1588,27 @@
       if (R.mash >= MASH_N) counterRuck(w, w.t - R.mash0);
       return true;
     }
+    const b = w.ball;
+    if (b.state === 'air' && b.air.kind === 'pass' && !w.icept) {
+      const a = b.air, u0 = clamp((w.t - a.t0) / a.dur, 0, 1);
+      // the man who can get to the ball's line soonest goes for it
+      let best = null, bt = 1e9, bu = 0;
+      for (const d of w.D) {
+        if (!free(d) || d.retreat) continue;
+        for (let u = Math.max(0.2, u0 + 0.05); u <= 0.92; u += 0.06) {
+          const px = lerp(a.from.x, a.to.x, u), py = lerp(a.from.y, a.to.y, u);
+          const need = hyp(d.x - px, d.y - py) / (d.maxV * 1.05), have = (u - u0) * a.dur;
+          if (need <= have + 0.12 && need < bt) { bt = need; best = d; bu = u; break; }
+        }
+      }
+      if (best) {
+        w.icept = { id: best.id, air: a, u: bu, at: w.t };
+        best.shooter = true;
+        spendGas(w, 1);
+        say(w, '#' + best.num + ' jumps the pass!', 'neutral');
+      } else say(w, 'Nobody can get there — stay in the line!', 'bad');
+      return true;
+    }
     w.hitAt = w.t;
     return true;
   }
@@ -1506,7 +1619,7 @@
     const quick = took < 1.2, early = R.att.length < 2 && w.t - R.t0 < 1.6;
     const jackal = w.dcall.compete;
     const bodies = w.D.filter((p) => free(p) && !p.retreat && p.role !== 'bf').sort((a, c) => hyp(a.x - R.x, a.y - R.y) - hyp(c.x - R.x, c.y - R.y)).slice(0, jackal ? 1 : 2);
-    bodies.forEach((p) => { p.x = R.x + 0.7; p.y = R.y + (r() - 0.5); p.bound = true; R.def.push(p.id); });
+    bodies.forEach((p) => { p.x = R.x + 0.7; p.y = R.y + (r() - 0.5); p.bound = true; R.def.push(p.id); p.stam = clamp((p.stam || 100) - 4, 0, 100); });
     if (r() < 0.06) { flashT(w, false, (jackal ? 'Jackal' : 'Counter-ruck') + ' off your feet — PENALTY against you.'); stopPlay(w, { type: 'penalty_us', x: R.x, y: R.y, why: 'off feet at the ruck' }); return true; }
     const pWin = ((early ? 0.13 : 0.04) + (quick ? 0.05 : 0) + (jackal ? 0.02 : 0)) * (bodies[0] ? (jackal ? 0.45 + 0.85 * bodies[0].jackal : 0.6 + 0.5 * bodies[0].power) : 1);
     if (r() < pWin) {
@@ -1525,6 +1638,7 @@
   // ---------- stop ----------
   function stopPlay(w, s) {
     if (w.mode === 'stopped') return;
+    if (s.type === 'try') creditHabits(w, 2);
     if (w.advantage && (s.type === 'turnover' || s.type === 'touch_them' || s.type === 'penalty_them')) {
       const a = w.advantage; w.advantage = null;
       say(w, 'Back for the penalty — ' + a.why + '.', 'good');
@@ -1539,6 +1653,7 @@
   // (the sim always has the attack going towards +x). Positions are mirrored, so
   // nothing jumps on screen — the renderer mirrors the other way.
   function swapPossession(w, holderId, why) {
+    if (w.learn) w.learn.poss = [];
     const newHolder = w.players[holderId];
     for (const p of w.players) {
       p.x = 100 - p.x; p.vx = -p.vx; p.tx = 100 - p.tx;
@@ -1568,23 +1683,33 @@
   // ---------- step ----------
   // ---------- defensive gas ----------
   const gasKey = (w) => (w.userDefending ? 'us' : 'them');
+  // stamina lives on each player; the 'gas' numbers are each side's average (what the bar shows)
+  const sideOf = (w, p) => ((p.team === 'A') !== w.userDefending ? 'us' : 'them');
+  function syncGas(w) {
+    const t = { us: 0, them: 0 }, n = { us: 0, them: 0 };
+    for (const p of w.players) { const k = sideOf(w, p); t[k] += p.stam != null ? p.stam : 100; n[k]++; }
+    w.gas = { us: t.us / Math.max(1, n.us), them: t.them / Math.max(1, n.them) };
+  }
   function defGas(w) { return w.gas ? w.gas[gasKey(w)] : 100; }
-  function spendGas(w, n) { if (w.gas) { const k = gasKey(w); w.gas[k] = clamp(w.gas[k] - n, 0, 100); } }
+  function spendGas(w, n) { for (const p of w.D) p.stam = clamp((p.stam != null ? p.stam : 100) - n, 0, 100); syncGas(w); }
+  function restGas(w, n) { for (const p of w.players) p.stam = clamp((p.stam != null ? p.stam : 100) + n, 0, 100); syncGas(w); }
   // every metre the defence runs costs; holding intensity costs a lot; the attacking side gets a little back
   function burnGas(w, dt) {
     if (!w.gas) return;
-    let work = 0, n = 0;
-    for (const p of w.D) { if (p.ground > 0 || p.bound) continue; const v = hyp(p.vx, p.vy) / Math.max(5, p.maxV); work += v * v; n++; }
-    work = n ? work / n : 0;
-    let burn = work * 1.0;
     const C = w.userDefending ? w.ctrl : null;
-    if (C && C.fwd > 0) burn += 0.35;
-    if (C && C.lat) burn += 0.15;
-    if (w.intense && w.userDefending) burn += 5;
-    const dk = gasKey(w), ak = dk === 'us' ? 'them' : 'us';
-    w.gas[dk] = clamp(w.gas[dk] - burn * dt, 0, 100);
-    w.gas[ak] = clamp(w.gas[ak] + 0.45 * dt, 0, 100);
-    if (w.gas[dk] <= 0) w.intense = false;
+    let team = 0;
+    if (C && C.fwd > 0) team += 0.35;
+    if (C && C.lat) team += 0.15;
+    if (w.intense && w.userDefending) team += 5;
+    // every defender pays for his own running (sprinting costs far more than jogging) plus the team's effort
+    for (const p of w.D) {
+      if (p.stam == null) p.stam = 100;
+      const v = p.ground > 0 ? 0 : hyp(p.vx, p.vy) / Math.max(5, p.maxV);
+      p.stam = clamp(p.stam - (v * v * 1.15 + team + (p.bound ? 0.5 : 0)) * dt, 0, 100);
+    }
+    for (const p of w.A) { if (p.stam == null) p.stam = 100; p.stam = clamp(p.stam + 0.45 * dt, 0, 100); } // the attacking side gets its breath back
+    syncGas(w);
+    if (defGas(w) <= 0) w.intense = false;
   }
   function step(w, dt) {
     if (w.mode === 'stopped' || w.mode === 'idle') return;
@@ -1614,6 +1739,8 @@
 
   // ---------- scenario setups ----------
   function resetPlayers(w) {
+    w.icept = null; w.spCover = null;
+    if (w.learn) w.learn.poss = [];
     w.players.forEach((p) => { p.ground = 0; p.bound = false; p.lock = null; p.run = null; p.retreat = false; p.role = ''; p.vx = 0; p.vy = 0; p.shoot = null; p.charge = 0; p.shooter = false; p.kOff = false; });
     w.markCall = false;
     w.mode = 'play'; w.ruck = null; w.sp = null; w.maul = null; w.pending = null; w.carrier = null; w.script = null;
@@ -1812,6 +1939,6 @@
     goalProbSpot, bestBack, setupGoalKick, moveGoalKick,
     createWorld, step, options, act, aimSpot, kickRange, defOptions, applyPlay, setRuns, previewPlay, defCall,
     setupRuck, setupCatch, setupTap, setupLineout, lineoutThrow, setupScrum, scrumBall,
-    goalProb, convProb, makeRng, holder, defGas, PROFILE, DEF_SYSTEMS, DEF_FORMS, ATK_FORMS, ATK_ORDER, setAttackForm,
+    goalProb, convProb, makeRng, holder, defGas, restGas, PROFILE, DEF_SYSTEMS, DEF_FORMS, ATK_FORMS, ATK_ORDER, setAttackForm,
   };
 });

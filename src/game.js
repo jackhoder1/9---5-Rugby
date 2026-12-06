@@ -821,6 +821,13 @@
       if (p === h) { g.strokeStyle = COL.gold; g.lineWidth = 3; g.strokeRect(x - sz / 2 - 5, y - sz / 2 - 5, sz + 10, sz + 10); }
       g.font = 'bold 10px monospace'; g.fillStyle = '#fff'; g.textAlign = 'center';
       g.fillText(String(p.num), x, y + 4); g.textAlign = 'start';
+      // tired legs: a stamina bar under any player below 70% (yours and theirs, so you can see who to run at)
+      const st = p.stam != null ? p.stam : 100;
+      if (st < 70) {
+        const bw = sz + 4, by = y + sz / 2 + 4;
+        g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(x - bw / 2, by, bw, 3);
+        g.fillStyle = st < 30 ? '#ff5a4e' : st < 50 ? '#ffd23f' : '#9be27a'; g.fillRect(x - bw / 2, by, bw * st / 100, 3);
+      }
     };
     w.D.forEach(one); w.A.forEach(one);
   }
