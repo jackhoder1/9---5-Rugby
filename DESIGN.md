@@ -143,7 +143,11 @@ So mix it up. In testing, the scrum blind-side move went from about 31% tries in
 
 **Intercepts.** Tap **Space** while their pass is in the air: the defender who can get to the ball's flight soonest goes for it. About 15% of attempts are picked off; a miss leaves him out of your line.
 
-**Stamina.** Each player has his own stamina. His own running drains it (sprinting far more than jogging), plus a share of the team's effort (pushing up, shifting, intensity, rucks). Tacklers and counter-rucking forwards pay extra. A tired player is slower (down to 88% speed) and misses more tackles (up to −12%). Players under 70% show a small bar beneath them, yours and theirs, so you can see who to run at. The GAS bar is your team's average.
+**Stamina** works the way fatigue does in a real match. In Super Rugby, forwards rest about 4 seconds for every 1 second of hard work, and backs about 6 ([World Rugby Passport](https://passport.world.rugby/conditioning-for-rugby/introduction-to-conditioning-adult/game-demands/game-demands/work-to-rest-ratio)). The quick muscle fuel (phosphocreatine) is about 65% back 90 seconds after a hard effort and about 85% after 6 minutes ([Bogdanis et al.](https://pubmed.ncbi.nlm.nih.gov/7714837/)). Each player has two numbers:
+- **Short-term stamina:** sprinting and contact burn it (defenders also pay the team's effort: pushing up, shifting, intensity; forwards pay 15% more). Walking or jogging gets it back (time constant 45s). **At every stoppage** it recovers for as long as that stoppage really lasts (time constant 70s): about 35s for a lineout, 45s for a penalty, 60s for a scrum, 95s for a try and conversion. A lineout gives back about 40% of what's missing, a try about 75%.
+- **Match fatigue (cap):** hard work slowly wears down the ceiling that stamina can recover to. By full time it sits around 86%, and half-time gives back half of what was lost.
+
+A tired player is slower (down to 88% speed) and misses more tackles (up to −12%). Players under 70% show a bar beneath them, and the GAS bar is your team's average.
 
 **50:22** needs a back with a real boot (kicking skill of 0.55 or more), in his own half, with no defender within 4m. It goes down the near touchline to land inside their 22, and is only available when that's within his range (the 10 from about his own 31m line, the 9 from about 36m). Tried at every chance, it comes off about 23% of the time.
 

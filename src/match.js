@@ -61,9 +61,12 @@
   }
 
   // Ball is dead: run `fn` unless the half is over.
+  // how long the ball is really dead for each stoppage (s): everyone gets that long to recover
+  const STOP_SECS = { try: 95, pentry: 95, penalty_us: 45, penalty_them: 45, touch_us: 35, touch_them: 35, '5022': 35,
+    knockon: 60, knockon_them: 60, turnover: 60, held: 60, scrum: 60, dead: 40, drop: 60, goal: 60, mark: 35 };
   function dead(m, fn) {
-    // a breather while the ball is dead
-    Sim.restGas(m.w, 4);
+    // a breather while the ball is dead: as long as that stoppage takes in a real game
+    Sim.restGas(m.w, m.stopSecs || 40); m.stopSecs = null;
     if (m.clock >= halfEnd(m)) { m.next = () => endHalf(m); return; }
     m.next = fn;
   }
@@ -86,6 +89,7 @@
 
   function handleStop(m, s) {
     const r = m.r, w = m.w;
+    m.stopSecs = STOP_SECS[s.type] || 40;
     m.clock += 25;
     if (w.userDefending) return handleDefStop(m, s);
     switch (s.type) {

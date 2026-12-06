@@ -1692,7 +1692,20 @@
   }
   function defGas(w) { return w.gas ? w.gas[gasKey(w)] : 100; }
   function spendGas(w, n) { for (const p of w.D) p.stam = clamp((p.stam != null ? p.stam : 100) - n, 0, 100); syncGas(w); }
-  function restGas(w, n) { for (const p of w.players) p.stam = clamp((p.stam != null ? p.stam : 100) + n, 0, 100); syncGas(w); }
+  // Fatigue, two ways (research: rugby work:rest is about 1:4 for forwards, 1:6 for backs; the quick muscle fuel,
+  // phosphocreatine, is ~65% back after 90s and ~85% after 6 min). STAM is short-term: it comes back fast at
+  // stoppages and while walking/jogging. CAP is match fatigue: hard work wears it down slowly and stam can only
+  // recover up to it. Half-time gives back about half the cap.
+  const TAU_REST = 70, TAU_JOG = 45; // seconds
+  function recover(w, secs) {
+    for (const p of w.players) {
+      if (p.stam == null) p.stam = 100; if (p.cap == null) p.cap = 100;
+      p.stam += (p.cap - p.stam) * (1 - Math.exp(-secs / TAU_REST));
+    }
+    syncGas(w);
+  }
+  function halfTime(w) { for (const p of w.players) { p.cap = (p.cap != null ? p.cap : 100) + (100 - (p.cap != null ? p.cap : 100)) * 0.5; p.stam = p.cap; } syncGas(w); }
+  function restGas(w, n) { if (n >= 100) halfTime(w); else recover(w, n); }
   // every metre the defence runs costs; holding intensity costs a lot; the attacking side gets a little back
   function burnGas(w, dt) {
     if (!w.gas) return;
@@ -1701,13 +1714,17 @@
     if (C && C.fwd > 0) team += 0.35;
     if (C && C.lat) team += 0.15;
     if (w.intense && w.userDefending) team += 5;
-    // every defender pays for his own running (sprinting costs far more than jogging) plus the team's effort
-    for (const p of w.D) {
-      if (p.stam == null) p.stam = 100;
+    // everyone pays for his own running (sprinting costs far more than jogging; defenders also pay the team's
+    // effort); walking or jogging gets breath back; hard work slowly wears down the match cap
+    for (const p of w.players) {
+      if (p.stam == null) p.stam = 100; if (p.cap == null) p.cap = 100;
       const v = p.ground > 0 ? 0 : hyp(p.vx, p.vy) / Math.max(5, p.maxV);
-      p.stam = clamp(p.stam - (v * v * 1.15 + team + (p.bound ? 0.5 : 0)) * dt, 0, 100);
+      const def = p.team === 'D';
+      const burn = ((v > 0.45 ? v * v * (def ? 1.6 : 1.1) : 0) + (def ? team : 0) + (p.bound ? 0.8 : 0)) * (p.fwd ? 1.15 : 1); // forwards: more contact, less rest
+      if (burn > 0) { p.stam -= burn * dt; p.cap -= burn * dt * 0.06; }
+      else p.stam += (p.cap - p.stam) * (1 - Math.exp(-dt / TAU_JOG));
+      p.cap = clamp(p.cap, 45, 100); p.stam = clamp(p.stam, 0, p.cap);
     }
-    for (const p of w.A) { if (p.stam == null) p.stam = 100; p.stam = clamp(p.stam + 0.45 * dt, 0, 100); } // the attacking side gets its breath back
     syncGas(w);
     if (defGas(w) <= 0) w.intense = false;
   }
