@@ -47,6 +47,42 @@
       runs: { 15: [[-3, -5], [0, -9]], blindWing: [[-2, -12], [3, -14]] },
       steps: [{ to: 15, type: 'wide' }],
     },
+    {
+      id: 'fbstrike', name: 'Fullback Strike', key: '7',
+      desc: '12 runs a decoy at the line, 15 comes from deep into the 12-13 gap and takes it at pace off the 10.',
+      runs: { 12: [[0, 13], [4, 13]], 15: [[-9, 12], [-3, 15], [3, 16]], 13: [[-10, 22], [-4, 26]] },
+      steps: [{ to: 10, type: 'wide' }, { to: 15, type: 'pop', after: 0.4 }],
+    },
+    {
+      id: 'dummy', name: 'Dummy Switch', key: '8',
+      desc: '12 runs the switch line back inside, 10 dummies it and hits 13 instead. Freezes the inside D.',
+      runs: { 12: [[-6, 17], [0, 11]], 13: [[-9, 24], [-4, 27]] },
+      steps: [{ to: 10, type: 'wide' }, { to: 13, type: 'mid', after: 0.45 }],
+    },
+    {
+      id: 'doublemiss', name: 'Double Miss', key: '9',
+      desc: 'Both centres run decoys and the 10 skips them to the wing. Long pass: gets width fast past a narrow D, easy to pick off.',
+      runs: { 12: [[0, 14], [4, 14]], 13: [[0, 22], [4, 22]], openWing: [[-9, 30], [-3, 32]] },
+      steps: [{ to: 10, type: 'wide' }, { to: 'openWing', type: 'wide', after: 0.25 }],
+    },
+    {
+      id: 'crash13', name: '13 Hard Line', key: '0',
+      desc: '10 to 12, and 13 cuts back inside off his shoulder. Hits the D drifting out too early.',
+      runs: { 12: [[-7, 15], [-5, 18]], 13: [[-9, 24], [-4, 19], [3, 17]] },
+      steps: [{ to: 10, type: 'wide' }, { to: 12, type: 'pop', after: 0.2 }, { to: 13, type: 'pop', after: 0.35 }],
+    },
+    {
+      id: 'tipon', name: 'Pod Tip-On', key: '-',
+      desc: 'First-pod forward runs flat and tips it on to a second forward running off his shoulder. Quick go-forward close in.',
+      runs: { pod: [[1, 4], [3, 4]], pod2: [[-1, 6], [4, 7]] },
+      steps: [{ to: 'pod', type: 'pop' }, { to: 'pod2', type: 'pop', after: 0.35 }],
+    },
+    {
+      id: 'inside10', name: '10 Inside Ball', key: '=',
+      desc: '10 drifts across, a forward cuts back on his inside shoulder. Beats a D that folds out early.',
+      runs: { 10: [[-5, 9], [-3, 13]], pod2: [[-3, 8], [3, 10]] },
+      steps: [{ to: 10, type: 'wide' }, { to: 'pod2', type: 'pop', after: 0.3 }],
+    },
   ];
   return { PLAYS };
 });

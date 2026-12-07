@@ -202,6 +202,10 @@
       fSlots.push([rx - 3.5, shortW > 9 ? B(Math.min(9, shortW - 4)) : Y(20 * sc + 2)]);
     }
     for (const sl of fSlots) sl[1] = clamp(sl[1], 1.5, 68.5);
+    // a backward DIAGONAL: every pod / man further from the ruck stands deeper than the one inside him
+    // (about 1.5-2m deeper per 5m across), so the line can run onto the ball one after another
+    if (form !== 'tight') for (const sl of fSlots) { const lat = Math.abs(sl[1] - ry); sl[0] = rx - clamp(2.8 + lat * 0.3, 3, 8.5); }
+    for (const n in back) { if (+n === 15) continue; const lat = Math.abs(back[n][1] - ry); back[n][0] = Math.min(back[n][0], rx - clamp(5.5 + lat * 0.3, 6.5, 14)); }
     for (const p of w.A) {
       if (p.bound || p.run || p.lock || p.role === 'toRuck') continue;
       if (!p.fwd && back[p.num]) { p.slotX = back[p.num][0]; p.slotY = back[p.num][1]; p.role = 'back'; }
@@ -386,7 +390,7 @@
       if (!inRuck && f) {
         // hold DEPTH: a staggered line behind the ball, deeper the further out you are (forwards flatter)
         const lat = Math.abs(ty - f.y);
-        const depth = p.fwd ? 2.5 + Math.min(2, lat * 0.08) : 3.5 + Math.min(4, lat * 0.15);
+        const depth = p.fwd ? clamp(2.5 + lat * 0.2, 2.5, 6) : clamp(3.5 + lat * 0.3, 3.5, 10); // the same backward diagonal in open play
         // and come ONTO it: when the ball is going forward the whole line runs with it at pace
         const pace = h && h.team === 'A' ? Math.max(0, h.vx) : w.ball.state === 'air' && w.ball.air.kind === 'pass' ? 5 : 0;
         if (pace > 2.5) {
@@ -1136,6 +1140,15 @@
               d.x = b.x; d.y = b.y;
               return stopPlay(w, { type: 'turnover', x: b.x, y: b.y, bonus: 0.35, why: 'Intercept', live: true, holder: d.id });
             }
+          }
+          // he didn't catch it, but a ball can't pass THROUGH a man: if it's at body height and he's in its path, it hits him
+          if (u > 0.12 && u < 0.95 && b.h < 2.0 && hyp(d.x - b.x, d.y - b.y) < 0.75 && !a.blocked) {
+            a.blocked = true; a.checked.add(d.id);
+            const ang = Math.atan2(b.y - d.y, b.x - d.x) + (r() - 0.5) * 1.6, sp = 2 + r() * 3;
+            b.state = 'loose'; b.air = null; b.vx = Math.cos(ang) * sp; b.vy = Math.sin(ang) * sp;
+            b.looseT = w.t; b.ignore = d.id; b.lastKick = null; b.hopAt = 0;
+            say(w, 'Knocked down by #' + d.num + ' — the pass hit him!', w.userDefending ? 'good' : 'bad');
+            return;
           }
         }
         // the receiver gets there

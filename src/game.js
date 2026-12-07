@@ -388,7 +388,7 @@
     allPlays().forEach((p, i) => {
       const b = document.createElement('button');
       b.className = 'copt' + (bookSel === i ? ' sel' : '');
-      b.innerHTML = '<span><span class="k">' + (i + 1) + '</span> ' + p.name + '</span>';
+      b.innerHTML = '<span><span class="k">' + ('1234567890-='[i] || '') + '</span> ' + p.name + '</span>';
       b.onclick = () => { bookSel = i; renderBook(); };
       b.onmouseenter = () => { bookHover = i; showPlayDesc(); };
       b.onmouseleave = () => { if (bookHover === i) { bookHover = null; showPlayDesc(); } };
@@ -484,7 +484,8 @@
       return;
     }
     if (M.panel && /^[1-6]$/.test(k)) return choosePanel(+k - 1);
-    if (bookOpen && /^[1-9]$/.test(k)) { bookSel = +k - 1; renderBook(); return; }
+    const BK = '1234567890-='; // playbook: 1-9, 0, -, =
+    if (bookOpen && BK.includes(k) && k.length === 1) { bookSel = BK.indexOf(k); renderBook(); return; }
     if (bookOpen && k === 'enter') return runSelected();
     if (DEF()) {
       // SPACE: tap = big hit as he runs into you / mash at a ruck to contest; hold = intensity. Arrows steer the whole line.
@@ -643,7 +644,7 @@
     const vis = (id) => { const e = $(id); return e && !e.classList.contains('hidden') ? e.getBoundingClientRect().height : 0; };
     const cs = getComputedStyle(match);
     const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-    const availH = Math.max(120, window.innerHeight - pad - vis('hud') - vis('book') - vis('bar') - vis('dbar') - 2);
+    const availH = Math.max(120, window.innerHeight - pad - vis('hud') - vis('feed') - vis('book') - vis('bar') - vis('dbar') - 2);
     const availW = $('stage').clientWidth || window.innerWidth;
     const h = Math.floor(Math.min(availH, availW * 9 / 16));
     const key = h + 'x' + availW + 'x' + availH;
