@@ -39,6 +39,22 @@
   function drainWorld(m) { while (m.w.events.length) m.events.push(m.w.events.shift()); }
 
   // Called every frame with game-time dt (already slowed by the UI).
+  // their attacking shape is 'set' when 85% of the free men are within 2m of their slot
+  function shapeSet(w) {
+    let n = 0, ok = 0;
+    for (const p of w.A) {
+      if (p.bound || p.lock || p.num === 9 || p.ground > 0 || p.slotX == null || (p.role !== 'pod' && p.role !== 'back')) continue;
+      n++; if (Math.hypot(p.x - p.slotX, p.y - p.slotY) < 2) ok++;
+    }
+    return n === 0 || ok / n >= 0.85;
+  }
+  function postStep(m, w, wasDef, swaps, dt) {
+    if ((w.swaps || 0) !== swaps) { w.aiAt = null; if (!wasDef && w.userDefending) m.stats.turnovers++; }
+    if (w.mode !== 'stopped') m.clock += dt * m.factor;
+    w.clockRed = m.clock >= halfEnd(m) && (m.half === 1 || m.score.us >= m.score.them);
+    m.stats.maxPhases = Math.max(m.stats.maxPhases, w.phase);
+    drainWorld(m);
+  }
   function update(m, dt) {
     if (m.over || m.panel || m.next || m.kicking) return;
     const w = m.w;
@@ -46,14 +62,17 @@
     const wasDef = w.userDefending, swaps = w.swaps || 0;
     if (w.userDefending && w.pending && w.mode !== 'stopped') {
       if (w.aiAt == null) w.aiAt = w.t + ((w.pending.kind === 'ruck' || w.pending.kind === 'set') ? 0.2 + m.r() * 0.3 : 0.05 + m.r() * 0.12);
-      if (w.t >= w.aiAt) { w.aiAt = null; oppDecide(m); }
+      // at a ruck their 9 waits for the shape (pods and backs on their diagonal) like a real 9, unless your men are
+      // still retreating (quick ball), they're on your line, or the use-it clock is getting close
+      let hold = false;
+      if (w.t >= w.aiAt && w.pending.kind === 'ruck' && w.ruck && !shapeSet(w)) {
+        const waited = w.t - (w.pending.t || w.t), offside = w.D.filter((p) => p.retreat && p.ground <= 0).length;
+        hold = !(offside >= 2 || w.ruck.x > 95 || waited > 2.8);
+      }
+      if (w.t >= w.aiAt && !hold) { w.aiAt = null; oppDecide(m); }
     } else w.aiAt = null;
     Sim.step(w, dt);
-    if ((w.swaps || 0) !== swaps) { w.aiAt = null; if (!wasDef && w.userDefending) m.stats.turnovers++; }
-    if (w.mode !== 'stopped') m.clock += dt * m.factor;
-    w.clockRed = m.clock >= halfEnd(m) && (m.half === 1 || m.score.us >= m.score.them);
-    m.stats.maxPhases = Math.max(m.stats.maxPhases, w.phase);
-    drainWorld(m);
+    postStep(m, w, wasDef, swaps, dt);
     if (w.mode === 'stopped' && w.stop) {
       const s = w.stop; w.stop = null;
       handleStop(m, s);
