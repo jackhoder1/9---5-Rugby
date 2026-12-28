@@ -19,7 +19,9 @@
   const DEF = () => !!(M && M.w.userDefending);
 
   // ---------- settings / screens ----------
-  const settings = { length: 'standard', opp: 0.5, think: 0.04, sound: true, live: true };
+  const settings = { length: 'standard', opp: 0.5, think: 0.04, sound: true, live: true, phone: 'auto' };
+  // phone controls: auto = a touch screen that's phone-sized
+  const phoneMode = () => settings.phone === 'on' || (settings.phone === 'auto' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) < 700);
   function show(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id)); }
   $('btnHow').onclick = () => show('how');
   $('btnBack').onclick = () => show('title');
@@ -161,6 +163,7 @@
     settings.opp = +$('optOpp').value;
     settings.think = +$('optThink').value;
     settings.sound = $('optSound').checked;
+    settings.phone = $('optPhone').value;
     settings.live = $('optDef').value === 'live';
     M = Match.create({ oppStrength: settings.opp, length: settings.length, liveDefence: settings.live });
     focusHeld = false;
@@ -281,6 +284,10 @@
   }
   function updateButtons() {
     const def = DEF();
+    const ph = phoneMode();
+    document.body.classList.toggle('phone', ph);
+    $('mbar').classList.toggle('hidden', !ph);
+    if (ph) { $('bar').classList.add('hidden'); $('dbar').classList.add('hidden'); lastOpts = null; return updatePhone(def); }
     $('bar').classList.toggle('hidden', def);
     $('dbar').classList.toggle('hidden', !def);
     if (def) { lastOpts = null; return updateDefButtons(); }
@@ -302,6 +309,61 @@
       else if (id === 'touch') b.firstChild.textContent = 'KICK TO TOUCH';
     });
   }
+  // ---------- phone controls ----------
+  // the sensible pass: the first receiver (mid), else the nearest man, else wide
+  const phonePass = (o, side) => ['mid', 'pop', 'wide'].map((k) => 'pass' + side + '_' + k).find((id) => o[id] && o[id].ok);
+  // the sensible kick for where you are (offload instead when you're about to be hit)
+  function phoneKick(o) {
+    const w = M.w, h = Sim.holder(w), k = w.pending && w.pending.kind, has = (id) => o[id] && o[id].ok;
+    if (k === 'contact' && has('offload')) return ['offload', 'OFFLOAD'];
+    if (!h) return null;
+    const base = k === 'ruck' || k === 'set';
+    const list = h.x < 22 ? [['touch', 'TOUCH'], ['box', 'BOX KICK'], ['kick', 'KICK']]
+      : h.x < 50 ? (base ? [['box', 'BOX KICK'], ['kick', 'KICK'], ['touch', 'TOUCH']] : [['kick', 'KICK'], ['touch', 'TOUCH']])
+      : h.x < 78 ? [['kick', 'KICK'], ['chip', 'CHIP'], ['grubber', 'GRUBBER']]
+      : [['grubber', 'GRUBBER'], ['chip', 'CHIP']];
+    return list.find(([id]) => has(id)) || null;
+  }
+  function updatePhone(def) {
+    $('mbar').classList.toggle('def', def);
+    if (def) { $('mGas').style.transform = 'scaleX(' + (gasUs() / 100).toFixed(3) + ')'; return; }
+    const ready = !M.panel && !M.next && !bookOpen && !M.kicking;
+    const o = ready ? Sim.options(M.w) : {};
+    const q = ready && queueState();
+    const kk = ready ? phoneKick(o) : null;
+    $('mKick').firstChild.textContent = kk ? kk[1] : 'KICK';
+    const okOf = { passL: !!phonePass(o, 'L') || q, passR: !!phonePass(o, 'R') || q, run: !!(o.run && o.run.ok), kick: !!kk, play: !!(o.set && o.set.ok) || bookOpen, wait: !!(M.w.pending && !M.w.userDefending) };
+    document.querySelectorAll('#mbar button.a').forEach((b) => b.classList.toggle('off', !okOf[b.dataset.m]));
+  }
+  function phonePress(m) {
+    if (!M || paused) return;
+    if (M.kicking) { kickPress(); return; }
+    const o = Sim.options(M.w);
+    if (m === 'passL' || m === 'passR') { const id = phonePass(o, m === 'passL' ? 'L' : 'R') || 'pass' + (m === 'passL' ? 'L' : 'R') + '_mid'; return press(id); }
+    if (m === 'run') return press('run');
+    if (m === 'play') return press('set');
+    if (m === 'kick') { const kk = phoneKick(o); if (!kk) return; if (kk[0] === 'kick') return fireKick(null); return press(kk[0]); }
+  }
+  document.querySelectorAll('#mbar button').forEach((b) => {
+    const down = (e) => {
+      e.preventDefault(); b.classList.add('down');
+      try { b.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+      if (b.dataset.a) { arrows[b.dataset.a] = true; return; }
+      const m = b.dataset.m;
+      if (m === 'wait') { ffHeld = true; return; }
+      if (m === 'space') { spaceDown = true; spaceAt = performance.now(); spaceTap(); return; }
+      phonePress(m);
+    };
+    const up = () => {
+      b.classList.remove('down');
+      if (b.dataset.a) arrows[b.dataset.a] = false;
+      if (b.dataset.m === 'wait') ffHeld = false;
+      if (b.dataset.m === 'space') { spaceDown = false; focusHeld = false; }
+    };
+    b.addEventListener('pointerdown', down);
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
   function press(id) {
     if (!M || paused) return;
     if (DEF()) {
@@ -536,8 +598,10 @@
       g.fillStyle = '#000'; g.fillText(t, rx + 1, ry - 29); g.fillStyle = COL.gold; g.fillText(t, rx, ry - 30);
       for (let i = 0; i < 6; i++) { g.fillStyle = i < n ? COL.gold : 'rgba(0,0,0,0.6)'; g.fillRect(rx - 33 + i * 11, ry - 24, 9, 6); }
     }
+    if (!phoneMode()) {
     g.font = '9px "Press Start 2P", monospace'; g.fillStyle = 'rgba(111,227,255,0.8)';
     g.fillText('HOLD → PUSH UP · ← SIT BACK · ↑↓ SHIFT · TAP SPACE AT CONTACT = BIG HIT · HOLD SPACE = INTENSITY', VW / 2, VH - 10);
+    }
     g.textAlign = 'start';
   }
 
@@ -644,7 +708,7 @@
     const vis = (id) => { const e = $(id); return e && !e.classList.contains('hidden') ? e.getBoundingClientRect().height : 0; };
     const cs = getComputedStyle(match);
     const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-    const availH = Math.max(120, window.innerHeight - pad - vis('hud') - vis('feed') - vis('book') - vis('bar') - vis('dbar') - 2);
+    const availH = Math.max(120, window.innerHeight - pad - vis('hud') - vis('feed') - vis('book') - vis('bar') - vis('dbar') - vis('mbar') - 2);
     const availW = $('stage').clientWidth || window.innerWidth;
     const h = Math.floor(Math.min(availH, availW * 9 / 16));
     const key = h + 'x' + availW + 'x' + availH;

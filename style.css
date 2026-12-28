@@ -197,3 +197,28 @@ button { font-family: var(--font); cursor: pointer; }
 #kMark { position: absolute; top: -4px; bottom: -4px; width: 6px; margin-left: -3px; background: #fff; box-shadow: 0 0 8px #fff; left: 50%; }
 #kickCard.aim #kMark, #kickCard.aim #kFill, #kickCard.aim #kZone { display: none; }
 #kFill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #2c6e3f, #ffd23f, #c0392b); display: none; }
+
+/* ---------- phone controls: thumb columns either side of the pitch ---------- */
+body.phone #match.active { display: grid; grid-template-columns: minmax(84px, 16vw) minmax(0, 1fr) minmax(84px, 16vw); grid-template-rows: auto auto minmax(0, 1fr) auto; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+body.phone #hud, body.phone #feed, body.phone #book { grid-column: 1 / -1; }
+body.phone #book { grid-row: 4; }
+body.phone #stage { grid-column: 2; grid-row: 3; }
+body.phone #mbar { display: contents; }
+body.phone #mbar.hidden { display: none; }
+.mside { grid-row: 3; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: #08110b; }
+.mleft { grid-column: 1; } .mright { grid-column: 3; }
+#mbar button { flex: 1 1 0; min-height: 44px; background: #0a140e; color: var(--ink); border: 3px solid var(--line); font: 10px 'Press Start 2P', monospace; box-shadow: 0 3px 0 #050a07; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; line-height: 1.3; padding: 4px 2px; }
+#mbar button small { display: block; font-size: 6px; color: var(--dim); margin-top: 4px; }
+#mbar button.down { transform: translateY(2px); box-shadow: 0 1px 0 #050a07; border-color: var(--gold); }
+#mbar button.off { opacity: 0.3; }
+#mbar .mrun { border-color: var(--gold); flex-grow: 1.4; }
+#mbar .d { display: none; }
+#mbar.def .a { display: none; }
+#mbar.def .d { display: block; }
+#mbar .mspace { position: relative; border-color: #6fe3ff; overflow: hidden; flex-grow: 2; }
+#mGas { position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: #6fe3ff; transform-origin: left; }
+body.phone #chips span { font-size: 6px; padding: 3px 4px; }
+body.phone #hud { padding-block: 2px; }
+#rotate { display: none; }
+body.phone #rotate { position: fixed; inset: 0; z-index: 50; background: #050a07; color: var(--ink); font: 12px 'Press Start 2P', monospace; align-items: center; justify-content: center; text-align: center; padding: 24px; line-height: 1.8; }
+@media (orientation: portrait) { body.phone:has(#match.active) #rotate { display: flex; } }
