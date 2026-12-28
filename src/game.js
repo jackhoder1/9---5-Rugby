@@ -334,6 +334,7 @@
     return list.find(([id]) => has(id)) || null;
   }
   function updatePhone(def) {
+    fitButtons();
     $('mbar').classList.toggle('def', def);
     if (def) { $('mGas').style.transform = 'scaleX(' + (gasUs() / 100).toFixed(3) + ')'; return; }
     const ready = !M.panel && !M.next && !bookOpen && !M.kicking;
@@ -346,7 +347,20 @@
   }
   // portrait controls: passes stacked either side (pop at the bottom, wide at the top), the rest in the middle
   const pickSide = (o) => ['pick_L', 'pick_R'].filter((id) => o[id] && o[id].ok).sort((a, b) => { const h = Sim.holder(M.w); const open = h && h.y < 35 ? 'R' : 'L'; return (b.endsWith(open) ? 1 : 0) - (a.endsWith(open) ? 1 : 0); })[0];
+  // shrink a phone button's text until it fits (any screen width)
+  let fitKey = '';
+  function fitButtons() {
+    const key = window.innerWidth + 'x' + window.innerHeight + (VERT ? 'v' : 'h') + ($('vKick') ? $('vKick').textContent : '') + ($('mKick') ? $('mKick').textContent : '');
+    if (key === fitKey) return; fitKey = key;
+    document.querySelectorAll('#vbar button, #mbar button').forEach((b) => {
+      b.style.fontSize = '';
+      if (!b.offsetWidth) return;
+      let fs = parseFloat(getComputedStyle(b).fontSize), n = 0;
+      while ((b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1) && fs > 5 && n++ < 12) { fs -= 0.5; b.style.fontSize = fs + 'px'; }
+    });
+  }
   function updateVert(def) {
+    fitButtons();
     $('vbar').classList.toggle('def', def);
     if (def) { $('vGas').style.transform = 'scaleX(' + (gasUs() / 100).toFixed(3) + ')'; return; }
     const ready = !M.panel && !M.next && !bookOpen && !M.kicking;

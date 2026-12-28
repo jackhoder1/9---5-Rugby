@@ -207,8 +207,8 @@ body.phone #mbar { display: contents; }
 body.phone #mbar.hidden { display: none; }
 .mside { grid-row: 3; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: #08110b; }
 .mleft { grid-column: 1; } .mright { grid-column: 3; }
-#mbar button { flex: 1 1 0; min-height: 44px; background: #0a140e; color: var(--ink); border: 3px solid var(--line); font: 10px 'Press Start 2P', monospace; box-shadow: 0 3px 0 #050a07; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; line-height: 1.3; padding: 4px 2px; }
-#mbar button small { display: block; font-size: 6px; color: var(--dim); margin-top: 4px; }
+#mbar button { flex: 1 1 0; min-height: 44px; background: #0a140e; color: var(--ink); border: 3px solid var(--line); font: clamp(7px, 1.4vw, 11px) 'Press Start 2P', monospace; white-space: normal; overflow: hidden; word-break: keep-all; box-shadow: 0 3px 0 #050a07; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; line-height: 1.3; padding: 4px 2px; }
+#mbar button small { display: block; font-size: max(5px, 0.6em); color: var(--dim); margin-top: 4px; }
 #mbar button.down { transform: translateY(2px); box-shadow: 0 1px 0 #050a07; border-color: var(--gold); }
 #mbar button.off { opacity: 0.3; }
 #mbar .mrun { border-color: var(--gold); flex-grow: 1.4; }
@@ -226,8 +226,8 @@ body.phone.vert #mbar { display: none; }
 body.phone.vert #book { grid-row: 4; overflow: auto; }
 #vbar { display: none; }
 body.phone.vert #vbar:not(.hidden) { grid-row: 4; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr) minmax(0, 1fr); gap: 6px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: #08110b; min-height: 0; }
-#vbar button { min-height: 40px; background: #0a140e; color: var(--ink); border: 3px solid var(--line); font: 10px 'Press Start 2P', monospace; box-shadow: 0 3px 0 #050a07; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; line-height: 1.3; padding: 2px; }
-#vbar button small { display: block; font-size: 6px; color: var(--dim); margin-top: 3px; }
+#vbar button { min-height: 40px; background: #0a140e; color: var(--ink); border: 3px solid var(--line); font: clamp(7px, 2.5vw, 11px) 'Press Start 2P', monospace; white-space: normal; overflow: hidden; overflow-wrap: normal; word-break: keep-all; box-shadow: 0 3px 0 #050a07; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; line-height: 1.3; padding: 2px; }
+#vbar button small { display: block; font-size: max(5px, 0.6em); color: var(--dim); margin-top: 3px; }
 #vbar button.down { transform: translateY(2px); box-shadow: 0 1px 0 #050a07; border-color: var(--gold); }
 #vbar button.off { opacity: 0.3; }
 #vbar .vcol { display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)) auto; gap: 6px; min-height: 0; }
