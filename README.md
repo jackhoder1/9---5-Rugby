@@ -44,6 +44,7 @@ Faded buttons aren't available right now. Buttons stay live while your carrier r
 
 - 30-player live simulation. The defence is a connected wall: guards at the ruck, matched numbers each side, fold round the back, two deep, drift or rush line speed. Only the nearest defenders tackle. See [DESIGN.md](DESIGN.md) for the research behind it.
 - Rucks with real support arrival, jackal threats and offside defenders who have to retreat (advantage played).
+- Kick-offs and drop-outs played live: pick short, high to the 22 or long, left or right (hover to see where it lands); when they kick, pick your receiving set-up. Law 12 applies: 10 metres, out on the full, dead in-goal.
 - Lineouts called by the 5 (read their jumpers), mauls, scrums, penalties (goal % / corner / tap / scrum), free kicks, the mark, kick returns, 50:22s, grubbers, crossfield kicks, drop goals.
 - Playbook with 6 moves plus your own drawn plays, saved in your browser.
 - Defence mode: their AI attacks, you make the line call at every ruck and pick the tackle as their carrier arrives. Contest their lineouts and scrums.

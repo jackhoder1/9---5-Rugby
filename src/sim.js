@@ -1068,7 +1068,8 @@
         say(w, 'Shanked it! #' + h.num + ' slices the kick.', h.team === 'A' && !w.userDefending ? 'bad' : 'good');
       }
       to.x = clamp(to.x, h.x - 6, 110);
-      if (kind !== 'touch') to.y = clamp(to.y, 1, 69);
+      if (kind === 'ko') to.y = clamp(to.y, -2, 72); // (a restart can go out on the full: Law 12.8)
+      else if (kind !== 'touch') to.y = clamp(to.y, 1, 69);
     }
     w.ball.state = 'air';
     w.ball.air = { kind, from: { x: h.x, y: h.y }, to: { x: to.x, y: to.y }, t0: w.t, dur, apex, kicker: h.id, kickerX: h.x, target: target ? target.id : null };
@@ -1091,7 +1092,7 @@
       w.ball.state = 'loose'; w.ball.x = h.x + 1; w.ball.y = h.y; w.ball.vx = -3 + w.rng() * 2; w.ball.vy = (w.rng() - 0.5) * 6; w.ball.h = 0; w.ball.lastKick = null;
       return;
     }
-    const names = { box: 'Box kick goes up...', kpass: 'Crossfield kick!', '5022': 'Going for the 50:22...', touch: 'Kicked for touch.', touchb: 'Kicked for touch.', long: 'Long kick downfield.', chip: 'Chip over the top!' };
+    const names = { ko: null, box: 'Box kick goes up...', kpass: 'Crossfield kick!', '5022': 'Going for the 50:22...', touch: 'Kicked for touch.', touchb: 'Kicked for touch.', long: 'Long kick downfield.', chip: 'Chip over the top!' };
     if (names[kind]) say(w, names[kind], 'neutral');
   }
   function grubber(w, h) {
@@ -1250,7 +1251,7 @@
     if (a.kind === 'drop') {
       if (r() < a.prob) { say(w, 'DROP GOAL! Over.', 'score'); return stopPlay(w, { type: 'dropgoal' }); }
       say(w, 'Drop goal is wide. 22 drop-out.', 'neutral');
-      return stopPlay(w, { type: 'dropout' });
+      return stopPlay(w, { type: 'dropout', kind: '22' });
     }
     if (a.kind === 'touch') {
       if (w.clockRed) { say(w, 'Kicked dead. That is the half.', 'neutral'); return stopPlay(w, { type: 'halfend' }); }
@@ -1267,12 +1268,18 @@
       b.hopSaid = false; if (r() < 0.6) bounce(w, b, true); // it runs true 40% of the time; otherwise the oval ball decides
       return;
     }
-    // contestable kicks: box / kick pass
+    // restarts (Law 12): out on the full, short of the line it has to reach, or dead in their in-goal
+    if (a.kind === 'ko') {
+      if (L.y <= 0 || L.y >= 70) { say(w, 'Straight into touch on the full!', 'bad'); return stopPlay(w, { type: 'ko_touch', kind: a.ko.kind, x: L.x, y: L.y }); }
+      if (L.x < a.ko.minX) { say(w, a.ko.kind === 'ko' ? 'It doesn\'t go ten metres!' : 'It doesn\'t cross the line!', 'bad'); return stopPlay(w, { type: 'ko_short', kind: a.ko.kind, x: L.x, y: L.y }); }
+      if (L.x >= 100) { say(w, 'Into the in-goal — they ground it.', 'neutral'); return stopPlay(w, { type: 'ko_dead', kind: a.ko.kind, x: L.x, y: L.y }); }
+    }
+    // contestable kicks: box / kick pass / restarts
     let ours = null, od = 2.2, theirs = null, td = 2.2;
     for (const p of w.A) if (free(p) && !p.kOff) { const dd = hyp(p.x - L.x, p.y - L.y); if (dd < od) { od = dd; ours = p; } }
     for (const p of w.D) if (free(p)) { const dd = hyp(p.x - L.x, p.y - L.y); if (dd < td) { td = dd; theirs = p; } }
     let winner = null;
-    if (ours && theirs) winner = r() < (a.kind === 'kpass' ? 0.5 : a.kind === 'chip' ? 0.42 : 0.42) ? ours : theirs;
+    if (ours && theirs) winner = r() < (a.kind === 'ko' ? a.ko.win : a.kind === 'kpass' ? 0.5 : a.kind === 'chip' ? 0.42 : 0.42) ? ours : theirs;
     else winner = ours || theirs;
     if (!winner) {
       b.state = 'loose'; b.x = L.x; b.y = L.y; b.h = 0;
@@ -1282,25 +1289,31 @@
       b.hopSaid = false; bounce(w, b, true);
       return;
     }
+    // a receiver under the restart can still spill it (more often with a chaser in his face)
+    if (a.kind === 'ko' && winner.team === 'D' && r() < (ours ? 0.08 : 0.025) * (1.6 - (winner.hands || 0.7))) {
+      say(w, 'KNOCK-ON by #' + winner.num + ' under the restart!', w.userDefending ? 'bad' : 'good');
+      return stopPlay(w, { type: 'ko_knock', x: L.x, y: L.y });
+    }
     if (winner.team === 'A') {
       winner.x = L.x; winner.y = L.y;
       if (L.x >= 100) { say(w, 'Caught in-goal — TRY!', 'good'); return stopPlay(w, { type: 'try', y: clamp(L.y, 1, 69) }); }
+      if (a.kind === 'ko') { const d = openDirAt(L.y); w.halfback = (byNum(w.A, 9) || winner).id; attackShape(w, L.x + 4, L.y, d); defenceShape(w, L.x + 6, L.y, d, { bf: 1 }); w.tPlay = w.t; }
       b.state = 'held'; b.holder = winner.id; w.chaseTo = null;
       w.A.forEach((p) => { if (p.role === 'chase') p.role = ''; });
       w.carrier = { id: winner.id, mode: 'hold', startX: winner.x };
       w.pending = { kind: 'gather', t: w.t };
-      say(w, (a.kind === 'kpass' ? 'Crossfield kick caught by #' + winner.num + '!' : a.kind === 'chip' ? 'Chip and regather by #' + winner.num + '!' : 'Contest WON in the air by #' + winner.num + '!'), 'good');
+      say(w, (a.kind === 'ko' ? 'Restart REGATHERED by #' + winner.num + '!' : a.kind === 'kpass' ? 'Crossfield kick caught by #' + winner.num + '!' : a.kind === 'chip' ? 'Chip and regather by #' + winner.num + '!' : 'Contest WON in the air by #' + winner.num + '!'), 'good');
     } else {
       if (L.x >= 100) { say(w, 'They claim it in-goal. Goal-line drop-out.', 'neutral'); return stopPlay(w, { type: 'dropout' }); }
       say(w, 'Their #' + winner.num + ' takes the high ball.', 'bad');
       winner.x = L.x; winner.y = L.y;
-      if (w.userDefending && w.dcall.aggr !== 'aggressive' && !ours && L.x >= 78) {
+      if (a.kind !== 'ko' && w.userDefending && w.dcall.aggr !== 'aggressive' && !ours && L.x >= 78) { // (no mark from a restart)
         w.markCall = false;
         say(w, '"MARK!" Clean catch in your 22 — free kick.', 'good');
         return stopPlay(w, { type: 'mark', x: L.x, y: L.y });
       }
       w.markCall = false;
-      return stopPlay(w, { type: 'turnover', x: L.x, y: L.y, why: 'Kick claimed', kicked: true, live: true, holder: winner.id });
+      return stopPlay(w, { type: 'turnover', x: L.x, y: L.y, why: a.kind === 'ko' ? 'Restart fielded' : 'Kick claimed', kicked: true, live: true, holder: winner.id });
     }
   }
 
@@ -1832,6 +1845,80 @@
     w.pending = { kind: 'gather', t: w.t };
   }
 
+  // ---------- kick-offs and restarts (Law 12) ----------
+  // The kicking team is A, kicking towards +x: a kick-off from the centre of halfway (it must reach their 10m line), a
+  // 22 drop-out from the kicker's 22 or a goal-line drop-out from his goal line (it must cross the 22 / the 5m line).
+  // The chase line stands level with the ball, seven forwards split either side of the kicker, wings on the edges, two
+  // back; the receivers stand at least 10m away (beyond the sanction line for a drop-out) in pods, the back three deep.
+  // Real teams rarely kick to the middle: it goes left or right, high to the 10m line, high to the 22, or long and deep.
+  const RESTART = { ko: { x0: 50, min: 10, name: 'KICK-OFF' }, '22': { x0: 22, min: 0.5, name: '22 DROP-OUT' }, gl: { x0: 0.5, min: 4.5, name: 'GOAL-LINE DROP-OUT' } };
+  const KO_KICKS = { // depth past the kicker; hang time; apex; the kicking team's chance when both sides are under it
+    short: { d: 11.5, dur: 3.3, apex: 16, win: 0.3 }, // hung up just past their 10m for your forwards (retained about 1 in 4 at Test level)
+    mid: { d: 27, dur: 4.3, apex: 22, win: 0.2 }, // high to the receivers' 22 (or 10m past halfway on a drop-out): wings and centres contest
+    long: { d: 43, dur: 3.7, apex: 15, win: 0.05 }, // long and deep to the corner: no contest; pin them in and make them kick out
+  };
+  const RECV = { // the receiving team's set-up: who stands where (x = metres past the kicker's ball, y = across)
+    standard: { pod: 13, mid: 20, wide: 28, back: 36, fb: 42 },
+    deep: { pod: 14, mid: 24, wide: 36, back: 41, fb: 45 }, // the back three deep: wait for the long one
+    front: { pod: 11.5, mid: 15, wide: 20, back: 27, fb: 37 }, // stack the front: forwards and centres up for the short one
+  };
+  function setupRestart(w, kind = 'ko', recv = 'standard') {
+    resetPlayers(w);
+    const R = RESTART[kind] || RESTART.ko, x0 = R.x0, r = w.rng;
+    w.restart = { kind, x0, minX: x0 + R.min, recv, name: R.name };
+    const kicker = byNum(w.A, kind === 'ko' ? 10 : r() < 0.5 ? 10 : 15);
+    place(kicker, x0 - 0.6, 35);
+    const fwd = [1, 2, 3, 4, 5, 6, 7, 8], ys = [13, 19, 25, 30.5, 39.5, 45, 51, 57];
+    fwd.forEach((n, i) => { const p = byNum(w.A, n); if (p !== kicker) place(p, x0 - 1.4 - r() * 0.8, ys[i]); });
+    const set = (n, x, y) => { const p = byNum(w.A, n); if (p && p !== kicker) place(p, x, y); };
+    set(11, x0 - 1.6, 4); set(14, x0 - 1.6, 66); set(12, x0 - 1.8, 8.5); set(13, x0 - 1.8, 61.5);
+    set(9, x0 - 9, 35); set(15, x0 - 18, 35); set(10, x0 - 12, 30);
+    placeReceivers(w, recv);
+    for (const p of w.players) { p.slotX = p.x; p.slotY = p.y; }
+    w.Lx = x0 + R.min + 0.5; w.halfback = byNum(w.A, 9).id;
+    w.ball.state = 'held'; w.ball.holder = kicker.id; w.ball.x = kicker.x + 0.6; w.ball.y = 35; w.ball.h = 0;
+    w.carrier = null; w.pending = null; w.mode = 'idle'; w.tPlay = w.t;
+    return kicker;
+  }
+  function placeReceivers(w, recv) {
+    const R = w.restart, x0 = R.x0, F = RECV[recv] || RECV.standard, r = w.rng, base = Math.max(R.minX + 0.5, x0 + F.pod) - x0;
+    R.recv = recv;
+    const at = (n, dx, y) => { const p = byNum(w.D, n); if (p) place(p, x0 + Math.max(base, dx) + (r() - 0.5) * 0.8, y + (r() - 0.5) * 1.2); };
+    // front pods (a jumper with a lifter each side) on both sides, the 8 and 7 behind, 9 in the middle, 10 deep
+    at(2, F.pod, 12); at(4, F.pod + 0.8, 15.5); at(1, F.pod, 19); at(3, F.pod, 51); at(5, F.pod + 0.8, 54.5); at(6, F.pod, 58);
+    at(8, F.mid, 27); at(7, F.mid, 43); at(9, F.mid + 2, 35);
+    at(12, F.wide, 22); at(13, F.wide, 48); at(10, F.back - 4, 35);
+    at(11, F.back, 9); at(14, F.back, 61); at(15, F.fb, 35);
+    for (const p of w.D) { p.slotX = p.x; p.slotY = p.y; }
+  }
+  // the receivers change their set-up before the kick (and the kicking team can read it)
+  function setReceive(w, recv) { if (w.restart) placeReceivers(w, recv); }
+  // where each restart kick will land (before the kicker's own error): 'short' / 'mid' / 'long', side -1 = his left
+  function restartSpot(w, type, side) {
+    const R = w.restart, K = KO_KICKS[type] || KO_KICKS.long;
+    const y = type === 'long' ? (side < 0 ? 8 : 62) : side < 0 ? 15 : 55;
+    return { x: Math.min(R.x0 + K.d, 97), y };
+  }
+  function restartKick(w, type, side) {
+    const R = w.restart; if (!R) return false;
+    const h = holder(w) || byNum(w.A, 10), K = KO_KICKS[type] || KO_KICKS.long, to = restartSpot(w, type, side), r = w.rng;
+    to.x += (r() - 0.5) * 2; to.y += (r() - 0.5) * 3;
+    // the receivers' set-up changes the odds: stacked at the front kills the short one, sitting deep gifts it
+    const recvMod = { standard: 1, front: { short: 0.6, mid: 0.9, long: 1 }, deep: { short: 1.4, mid: 0.85, long: 1 } }[R.recv || 'standard'];
+    const win = K.win * (typeof recvMod === 'number' ? recvMod : recvMod[type]);
+    w.mode = 'play'; w.tPlay = w.t;
+    kick(w, h, 'ko', to, K.dur, K.apex);
+    if (w.ball.state !== 'air') return true; // (charged down: can't happen at a restart, but be safe)
+    w.ball.air.ko = { kind: R.kind, type, minX: R.minX, win };
+    // the whole chase line goes (two stay back), straight at where it will land
+    const back = new Set([9, 15]);
+    w.A.forEach((p) => { if (p !== h && !back.has(p.num) && free(p)) p.role = 'chase'; });
+    w.chaseTo = { x: Math.min(w.ball.air.to.x, 104), y: clamp(w.ball.air.to.y, 1, 69) };
+    say(w, (R.kind === 'ko' ? 'Kick-off' : R.kind === '22' ? 'Drop-out' : 'Goal-line drop-out') + ': ' + (type === 'short' ? 'hung up short' : type === 'mid' ? 'high and contestable' : 'long and deep') + '...', 'neutral');
+    w.restart = null;
+    return true;
+  }
+
   // Quick tap at a penalty / free kick.
   function setupTap(w, x, y) {
     resetPlayers(w);
@@ -1982,7 +2069,7 @@
   return {
     goalProbSpot, bestBack, setupGoalKick, moveGoalKick,
     createWorld, step, options, act, aimSpot, kickRange, defOptions, applyPlay, setRuns, previewPlay, defCall,
-    setupRuck, setupCatch, setupTap, setupLineout, lineoutThrow, setupScrum, scrumBall,
+    setupRuck, setupCatch, setupTap, setupRestart, setReceive, restartSpot, restartKick, KO_KICKS, setupLineout, lineoutThrow, setupScrum, scrumBall,
     goalProb, convProb, makeRng, holder, defGas, restGas, PROFILE, DEF_SYSTEMS, DEF_FORMS, ATK_FORMS, ATK_ORDER, setAttackForm,
   };
 });

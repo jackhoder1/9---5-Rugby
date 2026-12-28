@@ -427,7 +427,7 @@
   });
 
   // ---------- call card (set pieces / penalties) ----------
-  let shownPanel = null;
+  let shownPanel = null, panelHover = null; // (panelHover: a restart option under the mouse: its landing spot is drawn)
   function renderPanel() {
     const P = M.panel;
     const card = $('callCard');
@@ -447,6 +447,7 @@
       b.className = 'copt' + (o.ok === false ? ' off' : '');
       b.innerHTML = '<span><span class="k">' + (i + 1) + '</span> ' + o.label + (o.pct != null ? ' <span class="pct">' + Math.round(o.pct * 100) + '%</span>' : '') + '</span><span class="d">' + o.desc + '</span>';
       b.onclick = () => choosePanel(i);
+      b.addEventListener('mouseenter', () => (panelHover = o)); b.addEventListener('mouseleave', () => { if (panelHover === o) panelHover = null; });
       box.appendChild(b);
     });
   }
@@ -833,7 +834,7 @@
     drawRunsLayer(w);
     drawPlayers(w, ppm);
     drawBall(w, ppm);
-    drawPreview(w);
+    drawPreview(w); drawPanelPreview(w);
     drawAim(w);
     drawKick(w);
     drawCtrl(w);
@@ -956,6 +957,13 @@
     }
   }
 
+  // a restart option under the mouse: where it lands (and the line it has to reach)
+  function drawPanelPreview(w) {
+    const o = panelHover; if (!o || !o.to || !M.panel || !M.panel.options.includes(o)) return;
+    const b = w.ball, [x, y] = S(o.to.x, o.to.y);
+    arrow({ x: b.x, y: b.y }, o.to, 'rgba(255,255,255,0.9)', 3, [4, 6]);
+    g.strokeStyle = COL.gold; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 18, 0, Math.PI * 2); g.stroke();
+  }
   function drawPreview(w) {
     if (!hoverId || !lastOpts) return;
     const o = lastOpts[hoverId], h = Sim.holder(w);

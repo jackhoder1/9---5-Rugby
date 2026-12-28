@@ -57,7 +57,9 @@ function panelPick(m, r, bot) {
   if (P.type === 'scrum') return 'nine';
   if (P.type === 'dlineout') return bot === 'random' ? pick(r, ok).id : (P.chips[0][1] || 'FRONT').toLowerCase();
   if (P.type === 'dscrum') return 'hold';
-  if (P.type === 'restart') return 'long';
+  if (P.type === 'restart') return P.options.some((o) => o.id === 'long') ? 'long' : pick(r, ['long_l', 'long_r', 'long_l', 'mid_l', 'mid_r', 'short_l', 'short_r']);
+  if (P.type === 'receive') return pick(r, ['standard', 'standard', 'deep', 'front']);
+  if (P.type === 'kofail') return P.options.some((o) => o.id === 'lineout') ? 'lineout' : 'scrum';
   return ok[0].id;
 }
 

@@ -295,3 +295,34 @@ The bots can't read the wall, so these are a floor. A human picking gaps should 
 - Frame Sports — [Rugby tackle and collision stats](https://framesports.ai/blog/rugby-tackle-and-collision-stats/), [How quick is quick ball?](https://framesports.ai/blog/how-quick-is-quick-ball/)
 - The Analyst — [Breaking it down: the ruck](https://theanalyst.com/articles/breaking-it-down-the-ruck)
 - arXiv — [Kicking for Goal or Touch? An Expected Points Framework](https://arxiv.org/html/2512.00312v2)
+
+
+## Kick-offs and restarts (Law 12), played live
+
+Every kick-off and drop-out is now played out on the pitch. You see both teams line up, pick the kick (or, when they kick, your receiving set-up), and watch the chase and the catch.
+
+**The law** ([World Rugby Law 12](https://passport.world.rugby/laws-of-the-game/laws-by-number/12-kick-off-and-restart-kicks/)):
+- All restarts are drop kicks. A kick-off is from the centre of halfway; after a score, the team that conceded restarts.
+- The kicker's team must be behind the ball; the receivers stand on or behind their 10m line.
+- It must reach the 10m line (a 22 drop-out must cross the 22, a goal-line drop-out the 5m line). If not, the receivers choose a retake or a scrum.
+- Straight into touch on the full: they choose a retake, a scrum or a lineout.
+- Into their in-goal untouched and grounded straight away: a retake or a scrum.
+- No mark can be called from a restart.
+
+**How teams use it** ([Rugby World: kick-offs as the third set-piece](https://www.rugbyworld.com/takingpart/rugby-explained-kick-offs-120112), [The42 on restarts](https://the42.ie/1380240)):
+- The chase line is seven forwards split either side of the kicker, the wings on the edges and the centres split between them; two stay back.
+- Teams rarely kick to the middle. They go left or right: high to the 10m area or high to the 22, where wings and centres contest, or long and deep to pin the receivers in and make them kick it back (the most common, lowest-risk choice).
+- A short restart that drops just past the 10m is hard to land and well defended; Test sides win only a small share back.
+- The receivers set up in pods (a jumper with a lifter each side) with the back three deep.
+
+**In the game**
+
+| Your restart | Lands | Hang | Your chance when both sides are under it |
+|---|---|---|---|
+| Short (left / right) | just past their 10m | 3.3s | about 30% |
+| High to the 22 (left / right) | on their 22 | 4.3s | about 20% |
+| Long (left / right) | deep, near the corner | 3.7s | no contest: they field it |
+
+Their set-up shifts those odds: a stacked front cuts the short kick's chance to about 18%; sitting deep raises it to about 42%. The kicker's own skill can still shank it out on the full or short of the line. A receiver can spill it (about 8% with a chaser on him, 2.5% without, less for good hands): scrum to the kicking team.
+
+When they kick to you, pick **Standard**, **Back three deep** or **Stack the front** first. They mostly go long or high to the 22, sometimes short, and stronger rivals read your set-up (deep invites the short one, a stacked front the long one). Hover a kick option to see where it lands. A bad restart from them gives you the choice: scrum, re-kick, or (out on the full) your lineout.

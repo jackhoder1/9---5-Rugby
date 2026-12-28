@@ -58,6 +58,7 @@
   function update(m, dt) {
     if (m.over || m.panel || m.next || m.kicking) return;
     const w = m.w;
+    if (m.koQueue) { m.koQueue.wait -= dt; if (m.koQueue.wait > 0) return; const q = m.koQueue; m.koQueue = null; Sim.restartKick(w, q.type, q.side); drainWorld(m); }
     w.allowSwap = m.live;
     const wasDef = w.userDefending, swaps = w.swaps || 0;
     if (w.userDefending && w.pending && w.mode !== 'stopped') {
@@ -144,7 +145,17 @@
       case 'lineout_us':
         return dead(m, () => lineoutPanel(m, s.x, s.side, {}));
       case 'dropout':
-        return dead(m, () => { say(m, 'Drop-out comes to you.', 'neutral'); ATK(m).setupCatch(w, 58 + r() * 8, 12 + r() * 46, 15); });
+        return dead(m, () => { say(m, (s.kind === '22' ? '22 drop-out' : 'Goal-line drop-out') + ': it comes to you.', 'neutral'); receiveRestart(m, s.kind === '22' ? '22' : 'gl'); });
+      case 'ko_knock':
+        say(m, 'Scrum to you.', 'good');
+        return dead(m, () => scrumPanel(m, clamp(s.x, 5, 95), clamp(s.y, 5, 65)));
+      case 'ko_short': case 'ko_dead': case 'ko_touch': { // they choose: a lineout (from touch) or a scrum where you kicked from
+        m.stats.turnovers++;
+        const xs = 100 - (SANCTION_X[s.kind] || 50);
+        if (s.type === 'ko_touch' && r() < 0.6) { say(m, 'They take the lineout.', 'bad'); return dead(m, () => defLineoutPanel(m, xs, s.y < 35 ? 1 : -1)); }
+        say(m, 'They take the scrum.', 'bad');
+        return dead(m, () => defScrumPanel(m, xs, 35));
+      }
       case 'halfend':
         m.clock = Math.max(m.clock, halfEnd(m));
         return (m.next = () => endHalf(m));
@@ -209,8 +220,14 @@
         say(m, 'Their 50:22 — their throw.', 'bad');
         return dead(m, () => defLineoutPanel(m, s.x, s.side));
       case 'dropout':
-        say(m, 'Your goal-line drop-out.', 'neutral');
-        return dead(m, () => DEF(m).setupCatch(w, 58 + r() * 8, 12 + r() * 46, 15));
+        say(m, s.kind === '22' ? 'Your 22 drop-out.' : 'Your goal-line drop-out.', 'neutral');
+        if (!m.live) return dead(m, () => DEF(m).setupCatch(w, 58 + r() * 8, 12 + r() * 46, 15));
+        return dead(m, () => kickRestart(m, s.kind === '22' ? '22' : 'gl'));
+      case 'ko_knock': // you spilled their restart
+        say(m, 'Their scrum.', 'bad');
+        return dead(m, () => defScrumPanel(m, clamp(s.x, 5, 95), clamp(s.y, 5, 65)));
+      case 'ko_short': case 'ko_dead': case 'ko_touch':
+        return dead(m, () => koFailPanel(m, s));
       case 'halfend':
         m.clock = Math.max(m.clock, halfEnd(m));
         return (m.next = () => endHalf(m));
@@ -231,7 +248,7 @@
         return dead(m, () => { say(m, 'Your kick-off.', 'neutral'); restartPanel(m); });
       }
       say(m, name + ' miss the penalty (' + pct(gp) + '). Your 22 drop-out.', 'good');
-      return dead(m, () => DEF(m).setupCatch(w, 52 + r() * 8, 12 + r() * 46, 15));
+      return dead(m, () => kickRestart(m, '22'));
     }
     const lx = Math.min(94, xs + 18 + r() * 16);
     say(m, name + ' kick to touch. Their lineout at your ' + Math.round(100 - lx) + '.', 'bad');
@@ -441,7 +458,68 @@
     return dead(m, () => ATK(m).setupCatch(m.w, cx, 10 + r() * 50, 16 + r() * 8));
   }
 
-  function kickoffReceive(m) {
+  function kickoffReceive(m) { return receiveRestart(m, 'ko'); }
+  // ---------- restarts, live (Law 12) ----------
+  // Their restart to you: pick your receiving set-up, then watch it come (they read your set-up when they can).
+  const RNAME = { ko: 'KICK-OFF', '22': '22 DROP-OUT', gl: 'GOAL-LINE DROP-OUT' };
+  function receiveRestart(m, kind) {
+    const r = m.r, w = m.w;
+    if (!m.live) {
+      if (kind !== 'ko') return ATK(m).setupCatch(w, kind === '22' ? 55 + r() * 12 : 58 + r() * 8, 12 + r() * 46, 15);
+      return legacyReceive(m);
+    }
+    DEF(m).setupRestart(w, kind, 'standard');
+    m.panel = {
+      type: 'receive', title: RNAME[kind] + ' — THEIR RESTART', ctx: { kind },
+      options: [
+        opt('standard', 'Standard Set-up', 'Pods of three at the front, the back three spread deep. Covers everything, nothing extra.'),
+        opt('deep', 'Back Three Deep', 'Sit deep for the long one. Clean catch and a long exit, but a short kick is up for grabs.'),
+        opt('front', 'Stack the Front', 'Forwards and centres right up. Kills the short kick; a long one has your 15 running back.'),
+      ],
+      chips: [['THEY USUALLY', 'GO LONG OR HIGH'], ['THEIR PACK', m.str > 0.6 ? 'HEAVY' : m.str < 0.4 ? 'LIGHT' : 'EVEN']],
+    };
+  }
+  // their kicker's call: teams mostly go long (pin you in) or high to the 22, sometimes short; stronger rivals read
+  // your set-up (deep -> short, stacked front -> long)
+  function theirRestartKick(m, recv, kind) {
+    const r = m.r;
+    let type = (() => { const x = r(); return kind === 'ko' ? (x < 0.45 ? 'long' : x < 0.8 ? 'mid' : 'short') : (x < 0.6 ? 'long' : x < 0.85 ? 'mid' : 'short'); })();
+    if (r() < 0.25 + 0.4 * m.str) { if (recv === 'deep') type = 'short'; else if (recv === 'front') type = 'long'; }
+    return { type, side: r() < 0.5 ? -1 : 1 };
+  }
+  // Your restart: the panel shows your chase line and their receivers on the pitch; pick the kick.
+  function kickRestart(m, kind) {
+    const w = m.w;
+    if (!m.live && kind !== 'ko') return simOpp(m, kind === '22' ? 40 : 30, {});
+    ATK(m).setupRestart(w, kind, ['standard', 'standard', 'deep', 'front'][Math.floor(m.r() * 4)]);
+    const R = w.restart, ko = kind === 'ko';
+    const spot = (t, sd) => Sim.restartSpot(w, t, sd);
+    const what = { short: ko ? 'just past their 10m' : 'just over the line', mid: ko ? 'onto their 22' : 'to halfway', long: ko ? 'deep, to the corner' : 'long into their half' };
+    m.panel = {
+      type: 'restart', title: RNAME[kind] + ' — YOUR RESTART', ctx: { kind },
+      options: [
+        opt('short_l', 'Short — Left', 'Hang it ' + what.short + ' for your forwards to contest. Won back about 1 in 4.', { to: spot('short', -1) }),
+        opt('short_r', 'Short — Right', 'Same, to the right.', { to: spot('short', 1) }),
+        opt('mid_l', 'High to the ' + (ko ? '22' : 'Middle') + ' — Left', 'A high contestable ' + what.mid + ': wings and centres chase. Their catch or yours.', { to: spot('mid', -1) }),
+        opt('mid_r', 'High to the ' + (ko ? '22' : 'Middle') + ' — Right', 'Same, to the right.', { to: spot('mid', 1) }),
+        opt('long_l', 'Long — Left', 'Kick it ' + what.long + '. No contest: pin them in and make them kick it back.', { to: spot('long', -1) }),
+        opt('long_r', 'Long — Right', 'Same, to the right.', { to: spot('long', 1) }),
+      ],
+      chips: [['THEY SET UP', (R.recv === 'deep' ? 'DEEP' : R.recv === 'front' ? 'STACKED FRONT' : 'STANDARD')], ['SCORE', m.score.us === m.score.them ? 'LEVEL' : m.score.us > m.score.them ? 'UP ' + (m.score.us - m.score.them) : 'DOWN ' + (m.score.them - m.score.us)]],
+    };
+  }
+  // a restart that broke Law 12 (out on the full, short of its line, dead in-goal): the receivers choose
+  const SANCTION_X = { ko: 50, '22': 22, gl: 5 };
+  function koFailPanel(m, s) {
+    const xs = SANCTION_X[s.kind] || 50, x = 100 - xs; // (your frame: their restart spot / sanction line)
+    const options = [
+      opt('scrum', 'Scrum to You', s.kind === 'ko' ? 'Your feed on halfway.' : 'Your feed on their ' + (s.kind === '22' ? '22' : '5m line') + '.'),
+      opt('rekick', 'Make Them Kick Again', 'Another go: they have to get it right this time.'),
+    ];
+    if (s.type === 'ko_touch') options.unshift(opt('lineout', 'Lineout to You', 'Your throw where they kicked it from.'));
+    m.panel = { type: 'kofail', title: 'BAD RESTART — YOUR CHOICE', ctx: { kind: s.kind, x, y: s.y, touch: s.type === 'ko_touch' }, options, chips: [['LAW 12', s.type === 'ko_touch' ? 'OUT ON THE FULL' : s.type === 'ko_dead' ? 'DEAD IN-GOAL' : 'SHORT']] };
+  }
+  function legacyReceive(m) {
     const r = m.r;
     const x = 22 + r() * 14, y = 12 + r() * 46;
     if (r() < 0.07) {
@@ -502,7 +580,8 @@
       chips: [],
     };
   }
-  function restartPanel(m) {
+  function restartPanel(m) { if (m.live) return kickRestart(m, 'ko'); return legacyRestartPanel(m); }
+  function legacyRestartPanel(m) {
     m.w.mode = 'idle';
     m.panel = {
       type: 'restart', title: 'KICK-OFF — YOUR RESTART', ctx: {},
@@ -568,6 +647,21 @@
     if (P.type === 'freekick') {
       if (id === 'kick') { const lx = Math.min(70, c.x + 28 + r() * 14); say(m, 'Kicked out at the ' + Math.round(lx) + '. Their throw.', 'neutral'); return simOpp(m, lx, {}); }
       ATK(m).setupTap(w, c.x, c.y); return;
+    }
+    if (P.type === 'restart' && id.includes('_')) { // live: kick it
+      const [type, sd] = id.split('_');
+      return Sim.restartKick(w, type, sd === 'l' ? -1 : 1);
+    }
+    if (P.type === 'receive') {
+      Sim.setReceive(w, id);
+      const k = theirRestartKick(m, id, c.kind);
+      m.koQueue = { wait: 0.9, type: k.type, side: k.side };
+      return;
+    }
+    if (P.type === 'kofail') {
+      if (id === 'rekick') return receiveRestart(m, c.kind);
+      if (id === 'lineout') return lineoutPanel(m, clamp(c.x, 6, 94), c.y < 35 ? 1 : -1, {});
+      return scrumPanel(m, clamp(c.x, 5, 95), 35);
     }
     if (P.type === 'restart') {
       if (id === 'short') {
@@ -672,7 +766,7 @@
       if (!m.live) return simOpp(m, 100 - K.back, {});
       return dead(m, () => defScrumPanel(m, K.back, K.y));
     }
-    if (r() < 0.6) return dead(m, () => { say(m, '22 drop-out — they kick it to you.', 'neutral'); ATK(m).setupCatch(w, 55 + r() * 12, 10 + r() * 50, 15); });
+    if (r() < 0.6) return dead(m, () => { say(m, '22 drop-out — they kick it to you.', 'neutral'); receiveRestart(m, '22'); });
     say(m, 'It drops in-field — they gather and clear.', 'neutral');
     if (!m.live) return simOpp(m, 96, {});
     return dead(m, () => DEF(m).setupCatch(w, 6, K.y, 14));
