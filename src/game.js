@@ -4,7 +4,14 @@
   const { Sim, Match, Plays } = window;
   const $ = (id) => document.getElementById(id);
   const cv = $('cv'), g = cv.getContext('2d');
-  const VW = cv.width, VH = cv.height;
+  // VW x VH is always the LANDSCAPE drawing space (along the pitch x across it). Portrait phones draw the same
+  // picture rotated -90deg on a tall canvas (your attack goes up the screen); text is counter-rotated to stay upright.
+  let VW = cv.width, VH = cv.height, VERT = false;
+  const fillText0 = g.fillText.bind(g);
+  g.fillText = function (t, x, y, mw) {
+    if (!VERT) return mw == null ? fillText0(t, x, y) : fillText0(t, x, y, mw);
+    g.save(); g.translate(x, y); g.rotate(Math.PI / 2); if (mw == null) fillText0(t, 0, 0); else fillText0(t, 0, 0, mw); g.restore();
+  };
   const PPM = 9.4; // pixels per metre at zoom 1 — the full width of the pitch fits
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -287,7 +294,9 @@
     const ph = phoneMode();
     document.body.classList.toggle('phone', ph);
     $('mbar').classList.toggle('hidden', !ph);
-    if (ph) { $('bar').classList.add('hidden'); $('dbar').classList.add('hidden'); lastOpts = null; return updatePhone(def); }
+    $('vbar').classList.toggle('hidden', !ph || !VERT || bookOpen);
+    if (ph && VERT) $('mbar').classList.add('hidden');
+    if (ph) { $('bar').classList.add('hidden'); $('dbar').classList.add('hidden'); lastOpts = null; return VERT ? updateVert(def) : updatePhone(def); }
     $('bar').classList.toggle('hidden', def);
     $('dbar').classList.toggle('hidden', !def);
     if (def) { lastOpts = null; return updateDefButtons(); }
@@ -335,16 +344,33 @@
     const okOf = { passL: !!phonePass(o, 'L') || q, passR: !!phonePass(o, 'R') || q, run: !!(o.run && o.run.ok), kick: !!kk, play: !!(o.set && o.set.ok) || bookOpen, wait: !!(M.w.pending && !M.w.userDefending) };
     document.querySelectorAll('#mbar button.a').forEach((b) => b.classList.toggle('off', !okOf[b.dataset.m]));
   }
+  // portrait controls: passes stacked either side (pop at the bottom, wide at the top), the rest in the middle
+  const pickSide = (o) => ['pick_L', 'pick_R'].filter((id) => o[id] && o[id].ok).sort((a, b) => { const h = Sim.holder(M.w); const open = h && h.y < 35 ? 'R' : 'L'; return (b.endsWith(open) ? 1 : 0) - (a.endsWith(open) ? 1 : 0); })[0];
+  function updateVert(def) {
+    $('vbar').classList.toggle('def', def);
+    if (def) { $('vGas').style.transform = 'scaleX(' + (gasUs() / 100).toFixed(3) + ')'; return; }
+    const ready = !M.panel && !M.next && !bookOpen && !M.kicking;
+    const o = ready ? Sim.options(M.w) : {};
+    const q = ready && queueState();
+    const kk = ready ? phoneKick(o) : null;
+    $('vKick').firstChild.textContent = kk && kk[0] !== 'offload' ? kk[1] : 'KICK';
+    document.querySelectorAll('#vbar button.a').forEach((b) => {
+      const id = b.dataset.id, m = b.dataset.m;
+      let ok = id ? !!(o[id] && o[id].ok) || (q && QUEUEABLE.includes(id)) : m === 'kick' ? !!(kk && kk[0] !== 'offload') : m === 'pick' ? !!pickSide(o) : m === 'play' ? !!(o.set && o.set.ok) || bookOpen : m === 'wait' ? !!(M.w.pending && !M.w.userDefending) : false;
+      b.classList.toggle('off', !ok);
+    });
+  }
   function phonePress(m) {
     if (!M || paused) return;
     if (M.kicking) { kickPress(); return; }
     const o = Sim.options(M.w);
     if (m === 'passL' || m === 'passR') { const id = phonePass(o, m === 'passL' ? 'L' : 'R') || 'pass' + (m === 'passL' ? 'L' : 'R') + '_mid'; return press(id); }
     if (m === 'run') return press('run');
+    if (m === 'pick') { const id = pickSide(o); if (id) press(id); return; }
     if (m === 'play') return press('set');
     if (m === 'kick') { const kk = phoneKick(o); if (!kk) return; if (kk[0] === 'kick') return fireKick(null); return press(kk[0]); }
   }
-  document.querySelectorAll('#mbar button').forEach((b) => {
+  document.querySelectorAll('#mbar button, #vbar button').forEach((b) => {
     const down = (e) => {
       e.preventDefault(); b.classList.add('down');
       try { b.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
@@ -352,6 +378,7 @@
       const m = b.dataset.m;
       if (m === 'wait') { ffHeld = true; return; }
       if (m === 'space') { spaceDown = true; spaceAt = performance.now(); spaceTap(); return; }
+      if (b.dataset.id) { if (M && M.kicking) kickPress(); else press(b.dataset.id); return; }
       phonePress(m);
     };
     const up = () => {
@@ -492,7 +519,9 @@
   // drag-to-draw on the pitch
   function toWorld(ev) {
     const rc = cv.getBoundingClientRect();
-    const sx = ((ev.clientX - rc.left) / rc.width) * VW, sy = ((ev.clientY - rc.top) / rc.height) * VH;
+    const fx = (ev.clientX - rc.left) / rc.width, fy = (ev.clientY - rc.top) / rc.height;
+    // portrait: canvas x = across the pitch (landscape y), canvas y = along it reversed (landscape x)
+    const sx = VERT ? VW - fy * VW : fx * VW, sy = VERT ? fx * VH : fy * VH;
     const ppm = PPM * cam.z;
     const ux = cam.x + (sx - VW / 2) / ppm;
     return { x: DEF() ? 100 - ux : ux, y: cam.y + (sy - VH / 2) / ppm };
@@ -705,6 +734,21 @@
   function fitCanvas() {
     const match = $('match');
     if (!match.classList.contains('active')) return;
+    const vert = phoneMode() && window.innerHeight > window.innerWidth;
+    document.body.classList.toggle('vert', vert);
+    if (vert) {
+      // portrait phone: the stage is a grid row (about half the screen); fill it with a tall canvas
+      const st = $('stage'); st.style.height = '';
+      const sw = Math.max(200, st.clientWidth), sh = Math.max(200, st.clientHeight);
+      const key = 'v' + sw + 'x' + sh;
+      if (key === lastFit && VERT) return;
+      lastFit = key; VERT = true;
+      cv.width = 720; cv.height = Math.round(720 * sh / sw);
+      VW = cv.height; VH = cv.width;
+      cv.style.width = sw + 'px'; cv.style.height = sh + 'px';
+      return;
+    }
+    if (VERT || cv.width !== 1280) { VERT = false; cv.width = 1280; cv.height = 720; VW = 1280; VH = 720; lastFit = ''; g.setTransform(1, 0, 0, 1, 0, 0); }
     const vis = (id) => { const e = $(id); return e && !e.classList.contains('hidden') ? e.getBoundingClientRect().height : 0; };
     const cs = getComputedStyle(match);
     const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
@@ -773,6 +817,7 @@
   function S(x, y) { const ppm = PPM * cam.z; const ux = DEF() ? 100 - x : x; return [VW / 2 + (ux - cam.x) * ppm, VH / 2 + (y - cam.y) * ppm]; }
   function draw() {
     const w = M.w;
+    if (VERT) g.setTransform(0, -1, 1, 0, 0, VW); else g.setTransform(1, 0, 0, 1, 0, 0);
     const slow = 1 - clamp(scale);
     const zTarget = 1.0 + slow * 0.05;
     cam.z = lerp(cam.z, zTarget, 0.08);
@@ -801,7 +846,7 @@
       const txt = w.userDefending ? '' : w.pending && !w.userDefending ? (w.pending.kind === 'contact' ? 'INTO CONTACT — PASS, OFFLOAD, STEP OR TAKE IT IN' : ffHeld ? '▶▶ RESETTING — LET GO OF SPACE TO CALL IT' : 'YOUR CALL') : '';
       if (txt && !M.panel) {
         g.font = '14px "Press Start 2P", monospace'; g.fillStyle = COL.gold; g.textAlign = 'right';
-        g.fillText((settings.think === 0 || ffHeld ? '' : 'SLOW-MO · ') + txt, VW - 16, 30); g.textAlign = 'start';
+        if (!VERT) g.fillText((settings.think === 0 || ffHeld ? '' : 'SLOW-MO · ') + txt, VW - 16, 30); g.textAlign = 'start'; // portrait: the feed line says it
       }
     }
   }
@@ -885,7 +930,7 @@
       g.fillStyle = p.retreat ? (us ? '#9fc0ff' : '#ff9a8f') : col; g.fillRect(x - sz / 2, y - sz / 2, sz, sz);
       if (p === h) { g.strokeStyle = COL.gold; g.lineWidth = 3; g.strokeRect(x - sz / 2 - 5, y - sz / 2 - 5, sz + 10, sz + 10); }
       g.font = 'bold 10px monospace'; g.fillStyle = '#fff'; g.textAlign = 'center';
-      g.fillText(String(p.num), x, y + 4); g.textAlign = 'start';
+      (VERT ? g.fillText(String(p.num), x - 4, y) : g.fillText(String(p.num), x, y + 4)); g.textAlign = 'start';
       // tired legs: a stamina bar under any player below 70% (yours and theirs, so you can see who to run at)
       const st = p.stam != null ? p.stam : 100;
       if (st < 70) {
@@ -936,7 +981,7 @@
     g.beginPath(); g.moveTo(x - 24, y); g.lineTo(x + 24, y); g.moveTo(x, y - 24); g.lineTo(x, y + 24); g.stroke();
     g.font = '12px "Press Start 2P", monospace'; g.fillStyle = COL.gold;
     g.fillText(Math.round(Math.hypot(to.x - h.x, to.y - h.y)) + 'M', x + 20, y - 18);
-    g.textAlign = 'center'; g.fillText('AIM THE KICK — CLICK TO KICK · K = AUTO · ESC = CANCEL', VW / 2, VH - 24); g.textAlign = 'start';
+    g.textAlign = 'center'; if (VERT) g.fillText('TAP WHERE TO KICK', 24, VH / 2); else g.fillText('AIM THE KICK — CLICK TO KICK · K = AUTO · ESC = CANCEL', VW / 2, VH - 24); g.textAlign = 'start';
   }
 
   // ---------- full time ----------

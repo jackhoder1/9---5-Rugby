@@ -15,7 +15,7 @@ python3 -m http.server 8000
 # → http://localhost:8000
 ```
 
-Best in landscape. On a phone it switches to big thumb buttons either side of the pitch (◀ PASS, RUN, PASS ▶, KICK, PLAY, WAIT; on defence ▲ ▼ ◀ BACK, UP ▶ and TACKLE). Pick **Thinking time → Chess** on the title screen to freeze the game completely while you decide.
+Best in landscape. On a phone, upright: the pitch on top (attack going up) and buttons below, pass left stacked far left and pass right far right (pop at the bottom), the rest in the middle. Sideways: thumb buttons either side of the pitch. Pick **Thinking time → Chess** on the title screen to freeze the game completely while you decide.
 
 ## Controls
 
