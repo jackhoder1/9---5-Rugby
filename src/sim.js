@@ -407,6 +407,8 @@
   }
 
   function carrierAI(w, h) {
+    // over the line with time: curve round in-goal towards the posts
+    if (h.goPosts) { moveTo(h, Math.min(106, h.x + 3), 35, 0.85, true); return; }
     const pend = w.pending;
     if (pend && (pend.kind === 'ruck' || pend.kind === 'set')) { moveTo(h, h.x, h.y, 0.3); return; }
     const c = w.carrier;
@@ -1322,7 +1324,18 @@
     const r = w.rng;
     // try / touch
     if (h.x >= 100) {
-      say(w, 'TRY! #' + h.num + ' gets over.', 'score');
+      // over the line with time to spare: run it round towards the posts (the kick is taken in line with where
+      // it's grounded), and dive the moment a defender closes, he's under the posts, or he runs out of in-goal
+      let near = 1e9;
+      for (const d of w.D) if (d.ground <= 0) near = Math.min(near, hyp(d.x - h.x, d.y - h.y));
+      const off = Math.abs(h.y - 35);
+      if (off > 3 && near > 3 && h.x < 108 && !h.dove) {
+        if (!h.goPosts) { h.goPosts = true; say(w, '#' + h.num + ' takes it round towards the posts...', 'good'); }
+        w.pending = null;
+        return;
+      }
+      h.goPosts = false;
+      say(w, off <= 3 ? 'TRY! #' + h.num + ' dots it down under the posts.' : 'TRY! #' + h.num + ' gets over.', 'score');
       return stopPlay(w, { type: 'try', y: clamp(h.y, 1, 69) });
     }
     if (h.y <= 0.2 || h.y >= 69.8) {
@@ -1769,6 +1782,7 @@
 
   // ---------- scenario setups ----------
   function resetPlayers(w) {
+    for (const p of w.players) p.goPosts = false;
     w.icept = null; w.spCover = null;
     if (w.learn) w.learn.poss = [];
     w.players.forEach((p) => { p.ground = 0; p.bound = false; p.lock = null; p.run = null; p.retreat = false; p.role = ''; p.vx = 0; p.vy = 0; p.shoot = null; p.charge = 0; p.shooter = false; p.kOff = false; });
